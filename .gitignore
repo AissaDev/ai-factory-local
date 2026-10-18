@@ -1,0 +1,54 @@
+# Default ignored files
+/shelf/
+/.idea/workspace.xml
+# Editor-based HTTP Client requests
+/httpRequests/
+# Ignored default folder with query files
+/queries/
+# Datasource local storage ignored files
+/dataSources/
+/dataSources.local.xml
+.idea/
+
+# ==========================================
+# GLOBAUX / SYSTÈMES
+# ==========================================
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
+
+# ==========================================
+# FRONTEND (React / Vite / Node.js)
+# ==========================================
+node_modules/
+ai-factory-local/frontend/dist/
+ai-factory-local/frontend/.vite/
+ai-factory-local/frontend/.DS_Store
+
+# ==========================================
+# BACKEND (Spring Boot / Java / Maven)
+# ==========================================
+target/
+.mvn/
+*.iml
+.settings/
+.classpath
+.project
+
+# ==========================================
+# MOTEUR AI / PYTHON
+# ==========================================
+ai-factory-local/ai-engine/__pycache__/
+ai-factory-local/ai-engine/venv/
+ai-factory-local/ai-engine/.venv/
+*.bin
+*.safetensors
+*.csv
+
+# ==========================================
+# DOCKER & INFRASTRUCTURE LOCALE
+# ==========================================
+qdrant_storage/
+ollama_data/

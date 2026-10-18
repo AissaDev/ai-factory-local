@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ai-factory-backend
+  datasource:
+    url: jdbc:h2:mem:aifactorydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driverClassName: org.h2.Driver
+    username: sa
+    password: 
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  ai:
+    ollama:
+      base-url: ${OLLAMA_HOST:http://localhost:11434}
+      chat:
+        options:
+          model: llama3
+          temperature: 0.7
+
+mcp:
+  server:
+    name: "AI-Factory-Local-MCP"
+    version: "1.0.0"
+    enabled: true
