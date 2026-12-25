@@ -7,6 +7,12 @@ const TERMINAL_ANALYSIS_STATES = new Set(['SUCCEEDED', 'FAILED', 'TIMED_OUT']);
 const TERMINAL_PREPARATION_STATES = new Set([
   'READY_FOR_REVIEW', 'APPROVED', 'REJECTED', 'FAILED', 'TIMED_OUT',
 ]);
+const CLASSIFICATION_LEVELS = {
+  PUBLIC: 0,
+  INTERNAL: 1,
+  CONFIDENTIAL: 2,
+  RESTRICTED: 3,
+};
 
 async function readErrorMessage(response) {
   const payload = await response.json().catch(() => null);
@@ -67,6 +73,10 @@ export default function DatasetStudio({
   const [classification, setClassification] = useState('INTERNAL');
   const [uploadFile, setUploadFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [versionFile, setVersionFile] = useState(null);
+  const [uploadingVersion, setUploadingVersion] = useState(false);
+  const [versionUploadError, setVersionUploadError] = useState('');
+  const [versionUploadSuccess, setVersionUploadSuccess] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [uploadSuccess, setUploadSuccess] = useState('');
   const [analysis, setAnalysis] = useState(null);
@@ -77,6 +87,9 @@ export default function DatasetStudio({
   const [reviewComment, setReviewComment] = useState('');
   const [downloadError, setDownloadError] = useState('');
 
+  const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
+  const projectClassification = selectedProject?.defaultDataClassification || 'INTERNAL';
+  const projectClassificationLevel = CLASSIFICATION_LEVELS[projectClassification] ?? 1;
   const selectedDataset = useMemo(
     () => datasets.find((dataset) => dataset.id === selectedDatasetId) || null,
     [datasets, selectedDatasetId],
@@ -153,9 +166,11 @@ export default function DatasetStudio({
     setPreparation(null);
     setPreparationError('');
     setVersions([]);
+    setSelectedVersionNumber(null);
     setReviewComment('');
+    setClassification(projectClassification);
     loadDatasets();
-  }, [loadDatasets]);
+  }, [loadDatasets, projectClassification]);
 
   useEffect(() => {
     setAnalysis(null);
@@ -264,6 +279,39 @@ export default function DatasetStudio({
       setUploadError(error.message || 'L’import du dataset a échoué.');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleUploadNewVersion = async (event) => {
+    event.preventDefault();
+    if (!selectedProjectId || !selectedDatasetId || !versionFile || uploadingVersion) return;
+    if (versionFile.size > 50 * 1024 * 1024) {
+      setVersionUploadError('La taille maximale autorisée est de 50 Mo.');
+      return;
+    }
+
+    setUploadingVersion(true);
+    setVersionUploadError('');
+    setVersionUploadSuccess('');
+    const formData = new FormData();
+    formData.set('file', versionFile);
+
+    try {
+      const response = await apiFetch(
+        `/api/projects/${selectedProjectId}/datasets/${selectedDatasetId}/versions`,
+        { method: 'POST', body: formData },
+        accessToken,
+      );
+      if (!response.ok) throw new Error(await readErrorMessage(response));
+      const createdVersion = await response.json();
+      setVersionFile(null);
+      setVersionUploadSuccess(`Version v${createdVersion.versionNumber} importée sans écraser les versions précédentes.`);
+      await loadDatasets();
+      await loadVersions();
+    } catch (error) {
+      setVersionUploadError(error.message || 'L’ajout de version a échoué.');
+    } finally {
+      setUploadingVersion(false);
     }
   };
 
@@ -402,9 +450,10 @@ export default function DatasetStudio({
                   onChange={(event) => setClassification(event.target.value)}
                   className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-100"
                 >
-                  <option value="INTERNAL">INTERNAL</option>
-                  <option value="CONFIDENTIAL">CONFIDENTIAL</option>
-                  <option value="RESTRICTED">RESTRICTED</option>
+                  <option value="PUBLIC" disabled={projectClassificationLevel > CLASSIFICATION_LEVELS.PUBLIC}>PUBLIC</option>
+                  <option value="INTERNAL" disabled={projectClassificationLevel > CLASSIFICATION_LEVELS.INTERNAL}>INTERNAL</option>
+                  <option value="CONFIDENTIAL" disabled={projectClassificationLevel > CLASSIFICATION_LEVELS.CONFIDENTIAL}>CONFIDENTIAL</option>
+                  <option value="RESTRICTED" disabled={projectClassificationLevel > CLASSIFICATION_LEVELS.RESTRICTED}>RESTRICTED</option>
                 </select>
               </label>
               <label className="block lg:col-span-2">
@@ -660,6 +709,27 @@ export default function DatasetStudio({
                   </div>
                 )}
                 {downloadError && <p role="alert" className="mt-2 text-sm text-rose-300">{downloadError}</p>}
+                <form onSubmit={handleUploadNewVersion} className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-800 pt-4">
+                  <label className="min-w-0 flex-1">
+                    <span className="text-xs text-slate-400">Ajouter une nouvelle version au dataset sélectionné</span>
+                    <input
+                      type="file"
+                      accept=".csv,.json,.jsonl,.txt,.md,.pdf"
+                      onChange={(event) => setVersionFile(event.target.files?.[0] || null)}
+                      required
+                      className="mt-2 w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-slate-100"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={!versionFile || uploadingVersion}
+                    className="rounded-lg border border-slate-700 px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {uploadingVersion ? 'Import...' : 'Ajouter une version'}
+                  </button>
+                </form>
+                {versionUploadError && <p role="alert" className="mt-2 text-sm text-rose-300">{versionUploadError}</p>}
+                {versionUploadSuccess && <p role="status" className="mt-2 text-sm text-emerald-300">{versionUploadSuccess}</p>}
               </div>
             </section>
           )}
