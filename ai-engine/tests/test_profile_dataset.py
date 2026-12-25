@@ -36,8 +36,18 @@ class DatasetProfileTests(unittest.TestCase):
         self.assertEqual(profile["details"]["columnCount"], 3)
         self.assertEqual(profile["piiDetection"]["emailOccurrences"], 2)
         self.assertEqual(profile["piiDetection"]["frenchPhoneOccurrences"], 1)
+        phone_column = next(column for column in profile["details"]["columns"] if column["name"] == "phone")
+        self.assertEqual(phone_column["inferredType"], "string")
         self.assertNotIn("alice@example.com", serialized)
         self.assertNotIn("0612345678", serialized)
+
+    def test_rejects_csv_with_blank_or_duplicate_headers(self):
+        blank_header = self.write("blank.csv", "name,,age\\nAlice,secret,32\\n")
+        duplicate_header = self.write("duplicate.csv", "name,name\\nAlice,Ally\\n")
+        with self.assertRaisesRegex(DatasetProfileError, "colonne vide"):
+            profile_dataset(blank_header)
+        with self.assertRaisesRegex(DatasetProfileError, "dupliqués"):
+            profile_dataset(duplicate_header)
 
     def test_profiles_json_array_of_objects(self):
         path = self.write("faq.json", '[{"question":"Q1","answer":"A1"},{"question":"Q2","answer":""}]')
