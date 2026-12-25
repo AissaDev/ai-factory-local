@@ -5,20 +5,26 @@ spring:
   application:
     name: ai-factory-backend
   datasource:
-    url: jdbc:h2:mem:aifactorydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    # Override with AIFACTORY_DB_URL when using PostgreSQL or another managed database.
+    # The default local H2 database is file-backed so project/run metadata survives restarts.
+    url: ${AIFACTORY_DB_URL:jdbc:h2:file:./data/aifactorydb;DB_CLOSE_ON_EXIT=FALSE}
     driverClassName: org.h2.Driver
-    username: sa
-    password: 
+    username: ${AIFACTORY_DB_USERNAME:sa}
+    password: ${AIFACTORY_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
   h2:
     console:
-      enabled: true
+      enabled: ${AIFACTORY_H2_CONSOLE_ENABLED:true}
       path: /h2-console
   ai:
     ollama:
       base-url: ${OLLAMA_HOST:http://localhost:11434}
       chat:
         options:
-          model: llama3
+          model: ${OLLAMA_CHAT_MODEL:llama3}
           temperature: 0.7
 
 mcp:
