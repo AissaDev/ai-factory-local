@@ -441,7 +441,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     try:
-        if args.operation == "search" and args.query_stdin:
+        if args.operation == "search":
+            if not args.query_stdin:
+                raise RagEngineError("La question doit être transmise sur l'entrée standard.")
             args.query = sys.stdin.read(MAX_QUERY_LENGTH + 1)
             if len(args.query) > MAX_QUERY_LENGTH:
                 raise RagEngineError("La question dépasse 4 000 caractères.")
