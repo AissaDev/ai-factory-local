@@ -97,6 +97,9 @@ export default function DatasetStudio({
   const [ragSearchLoading, setRagSearchLoading] = useState(false);
   const [ragSearchError, setRagSearchError] = useState('');
   const [ragSearchResults, setRagSearchResults] = useState(null);
+  const [ragAnswer, setRagAnswer] = useState(null);
+  const [ragAnswerLoading, setRagAnswerLoading] = useState(false);
+  const [ragAnswerError, setRagAnswerError] = useState('');
 
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
   const projectClassification = selectedProject?.defaultDataClassification || 'INTERNAL';
@@ -255,6 +258,8 @@ export default function DatasetStudio({
     setRagQuery('');
     setRagSearchResults(null);
     setRagSearchError('');
+    setRagAnswer(null);
+    setRagAnswerError('');
     loadRagIndexes();
   }, [loadRagIndexes]);
 
@@ -307,6 +312,30 @@ export default function DatasetStudio({
       setRagSearchError(error.message || 'La recherche sémantique a échoué.');
     } finally {
       setRagSearchLoading(false);
+    }
+  };
+
+  const handleRagAnswer = async () => {
+    if (!selectedProjectId || !ragQuery.trim() || ragAnswerLoading) return;
+    setRagAnswerLoading(true);
+    setRagAnswerError('');
+    setRagAnswer(null);
+    try {
+      const response = await apiFetch(
+        `/api/projects/${selectedProjectId}/rag-answer`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ query: ragQuery.trim(), limit: 6 }),
+        },
+        accessToken,
+      );
+      if (!response.ok) throw new Error(await readErrorMessage(response));
+      setRagAnswer(await response.json());
+    } catch (error) {
+      setRagAnswerError(error.message || 'La génération de la réponse sourcée a échoué.');
+    } finally {
+      setRagAnswerLoading(false);
     }
   };
 
@@ -933,12 +962,59 @@ export default function DatasetStudio({
                   <button
                     type="submit"
                     disabled={!ragQuery.trim() || ragSearchLoading}
+                    className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    {ragSearchLoading ? 'Recherche...' : 'Voir les passages'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRagAnswer}
+                    disabled={!ragQuery.trim() || ragAnswerLoading}
                     className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
                   >
-                    {ragSearchLoading ? 'Recherche...' : 'Rechercher'}
+                    {ragAnswerLoading ? 'Génération...' : 'Répondre avec sources'}
                   </button>
                 </form>
                 {ragSearchError && <p role="alert" className="text-sm text-rose-300">{ragSearchError}</p>}
+                {ragAnswerError && <p role="alert" className="text-sm text-rose-300">{ragAnswerError}</p>}
+                {ragAnswer && (
+                  <section className="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h5 className="font-semibold text-white">Réponse basée sur les documents</h5>
+                      <span className={`rounded-full px-2.5 py-1 text-xs ${ragAnswer.grounded ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
+                        {ragAnswer.grounded ? 'Sources vérifiées' : 'Information insuffisante'}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-7 text-slate-100">{ragAnswer.answer}</p>
+                    <p className="text-xs text-slate-500">
+                      Modèle : {ragAnswer.chatModel} · Embeddings : {ragAnswer.embeddingModel}
+                    </p>
+                    {ragAnswer.citations?.length > 0 && (
+                      <div className="border-t border-slate-700/70 pt-3 space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sources citées</p>
+                        {ragAnswer.citations.map((citation) => (
+                          <article key={citation.id} className="rounded-lg border border-slate-700 bg-slate-900/70 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-medium text-indigo-300">
+                                [{citation.id}] {citation.fileName} · v{citation.versionNumber} · {citation.sourceLocator}
+                              </p>
+                              <span className="text-xs tabular-nums text-slate-400">
+                                Score {(citation.score * 100).toFixed(1)} %
+                              </span>
+                            </div>
+                            <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-300">{citation.content}</p>
+                            <p className="mt-2 text-[11px] text-slate-500">
+                              Dataset {citation.datasetId} · Version {citation.datasetVersionId} · Segment {citation.chunkIndex}
+                            </p>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-slate-500">
+                      Les citations identifient les passages récupérés ; elles ne constituent pas une validation humaine de leur exactitude.
+                    </p>
+                  </section>
+                )}
                 {ragSearchResults && (
                   <div className="space-y-3">
                     <p className="text-xs text-slate-400">
