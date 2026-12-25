@@ -14,6 +14,8 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -65,13 +67,33 @@ public class RagIndexService {
 
         String collectionName = RagCollectionNames.forProject(projectId, embeddingModel);
         RagIndex saved = indexRepository.save(RagIndex.queued(project, version, embeddingModel, collectionName));
-        try {
-            worker.execute(saved.getId());
-        } catch (TaskRejectedException exception) {
-            saved.markFailed("La file locale d'indexation RAG est saturée. Réessayez plus tard.");
-            saved = indexRepository.save(saved);
+        UUID indexId = saved.getId();
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch(indexId);
+                }
+            });
+        } else {
+            dispatch(indexId);
         }
+
         return RagIndexResponse.from(saved);
+    }
+
+    private void dispatch(UUID indexId) {
+        try {
+            worker.execute(indexId);
+        } catch (TaskRejectedException exception) {
+            indexRepository.findById(indexId).ifPresent(index -> {
+                if (index.getStatus() == com.aifactory.domain.rag.RagIndexStatus.QUEUED) {
+                    index.markFailed("La file locale d'indexation RAG est saturée. Réessayez plus tard.");
+                    indexRepository.save(index);
+                }
+            });
+        }
     }
 
     @Transactional(readOnly = true)
