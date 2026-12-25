@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Database, Download, FileText, RefreshCw, Shield, Upload } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Database, Download, FileText, RefreshCw, Search, Shield, Upload } from 'lucide-react';
 import { apiFetch } from '../api/client.js';
 
 const SUPPORTED_REDACTION_FORMATS = new Set(['csv', 'json', 'jsonl', 'txt', 'md']);
@@ -63,6 +63,7 @@ export default function DatasetStudio({
 }) {
   const datasetsRequestRef = useRef(0);
   const versionsRequestRef = useRef(0);
+  const ragIndexesRequestRef = useRef(0);
   const [datasets, setDatasets] = useState([]);
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [datasetsError, setDatasetsError] = useState('');
@@ -88,6 +89,14 @@ export default function DatasetStudio({
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewComment, setReviewComment] = useState('');
   const [downloadError, setDownloadError] = useState('');
+  const [ragIndexes, setRagIndexes] = useState([]);
+  const [ragIndexesLoading, setRagIndexesLoading] = useState(false);
+  const [ragIndexSubmitting, setRagIndexSubmitting] = useState(false);
+  const [ragIndexError, setRagIndexError] = useState('');
+  const [ragQuery, setRagQuery] = useState('');
+  const [ragSearchLoading, setRagSearchLoading] = useState(false);
+  const [ragSearchError, setRagSearchError] = useState('');
+  const [ragSearchResults, setRagSearchResults] = useState(null);
 
   const selectedProject = projects.find((project) => project.id === selectedProjectId) || null;
   const projectClassification = selectedProject?.defaultDataClassification || 'INTERNAL';
@@ -109,6 +118,11 @@ export default function DatasetStudio({
   );
   const preparationAwaitingDecision = preparation?.status === 'READY_FOR_REVIEW';
   const redactionSummary = parseJson(preparation?.summaryJson);
+  const selectedVersionCanBeIndexed = Boolean(
+    selectedVersion
+      && (selectedVersion.kind !== 'PREPARED' || selectedVersion.reviewStatus === 'APPROVED'),
+  );
+  const hasPendingRagIndex = ragIndexes.some((index) => ['QUEUED', 'RUNNING'].includes(index.status));
 
   const loadDatasets = useCallback(async () => {
     const requestId = ++datasetsRequestRef.current;
@@ -205,6 +219,96 @@ export default function DatasetStudio({
       setSelectedVersionNumber(null);
     }
   }, [loadVersions, selectedDatasetId]);
+
+  const loadRagIndexes = useCallback(async () => {
+    const requestId = ++ragIndexesRequestRef.current;
+    if (!selectedProjectId || !selectedDatasetId || selectedVersionNumber == null) {
+      setRagIndexes([]);
+      setRagIndexesLoading(false);
+      return;
+    }
+    setRagIndexesLoading(true);
+    setRagIndexError('');
+    try {
+      const response = await apiFetch(
+        `/api/projects/${selectedProjectId}/datasets/${selectedDatasetId}/versions/${selectedVersionNumber}/rag-indexes`,
+        { headers: { Accept: 'application/json' } },
+        accessToken,
+      );
+      if (!response.ok) throw new Error(await readErrorMessage(response));
+      const result = await response.json();
+      if (requestId === ragIndexesRequestRef.current) {
+        setRagIndexes(Array.isArray(result) ? result : []);
+      }
+    } catch (error) {
+      if (requestId === ragIndexesRequestRef.current) {
+        setRagIndexError(error.message || "Impossible de charger l'état de l'index RAG.");
+      }
+    } finally {
+      if (requestId === ragIndexesRequestRef.current) setRagIndexesLoading(false);
+    }
+  }, [accessToken, selectedDatasetId, selectedProjectId, selectedVersionNumber]);
+
+  useEffect(() => {
+    setRagIndexes([]);
+    setRagIndexError('');
+    setRagQuery('');
+    setRagSearchResults(null);
+    setRagSearchError('');
+    loadRagIndexes();
+  }, [loadRagIndexes]);
+
+  useEffect(() => {
+    if (!hasPendingRagIndex) return undefined;
+    const interval = window.setInterval(loadRagIndexes, 1800);
+    return () => window.clearInterval(interval);
+  }, [hasPendingRagIndex, loadRagIndexes]);
+
+  const handleRequestRagIndex = async () => {
+    if (!selectedProjectId || !selectedDatasetId || !selectedVersion || !selectedVersionCanBeIndexed || ragIndexSubmitting) return;
+    setRagIndexSubmitting(true);
+    setRagIndexError('');
+    try {
+      const response = await apiFetch(
+        `/api/projects/${selectedProjectId}/datasets/${selectedDatasetId}/versions/${selectedVersion.versionNumber}/rag-indexes`,
+        { method: 'POST' },
+        accessToken,
+      );
+      if (!response.ok) throw new Error(await readErrorMessage(response));
+      const created = await response.json();
+      setRagIndexes((current) => [created, ...current.filter((index) => index.id !== created.id)]);
+      await loadRagIndexes();
+    } catch (error) {
+      setRagIndexError(error.message || "La demande d'indexation RAG a échoué.");
+    } finally {
+      setRagIndexSubmitting(false);
+    }
+  };
+
+  const handleRagSearch = async (event) => {
+    event.preventDefault();
+    if (!selectedProjectId || !ragQuery.trim() || ragSearchLoading) return;
+    setRagSearchLoading(true);
+    setRagSearchError('');
+    setRagSearchResults(null);
+    try {
+      const response = await apiFetch(
+        `/api/projects/${selectedProjectId}/rag-search`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ query: ragQuery.trim(), limit: 5 }),
+        },
+        accessToken,
+      );
+      if (!response.ok) throw new Error(await readErrorMessage(response));
+      setRagSearchResults(await response.json());
+    } catch (error) {
+      setRagSearchError(error.message || 'La recherche sémantique a échoué.');
+    } finally {
+      setRagSearchLoading(false);
+    }
+  };
 
   const pollAnalysis = useCallback(async () => {
     if (!analysis?.id || !selectedProjectId) return;
@@ -752,6 +856,113 @@ export default function DatasetStudio({
                 {versionUploadError && <p role="alert" className="mt-2 text-sm text-rose-300">{versionUploadError}</p>}
                 {versionUploadSuccess && <p role="status" className="mt-2 text-sm text-emerald-300">{versionUploadSuccess}</p>}
               </div>
+
+              <section className="border-t border-slate-800 pt-5 space-y-4">
+                <div>
+                  <h4 className="text-lg font-semibold text-white flex items-center gap-2">
+                    <Database className="h-5 w-5 text-indigo-400" /> Indexation RAG locale
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Ollama génère les embeddings et Qdrant stocke les segments localement. Une version préparée doit être approuvée avant indexation.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={handleRequestRagIndex}
+                    disabled={!selectedVersionCanBeIndexed || !selectedVersion || ragIndexSubmitting || hasPendingRagIndex}
+                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    {ragIndexSubmitting || hasPendingRagIndex ? 'Indexation en cours...' : `Indexer la version v${selectedVersion?.versionNumber ?? '—'}`}
+                  </button>
+                  <button
+                    onClick={loadRagIndexes}
+                    disabled={ragIndexesLoading}
+                    className="rounded-xl border border-slate-700 px-3 py-2.5 text-sm text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Actualiser les index
+                  </button>
+                  {!selectedVersionCanBeIndexed && (
+                    <span className="text-xs text-amber-300">Approbation humaine requise pour cette version préparée.</span>
+                  )}
+                </div>
+                {ragIndexError && <p role="alert" className="text-sm text-rose-300">{ragIndexError}</p>}
+                {ragIndexesLoading && <p className="text-xs text-slate-400">Lecture de l'état des index...</p>}
+                {ragIndexes.length > 0 ? (
+                  <div className="space-y-2">
+                    {ragIndexes.map((index) => (
+                      <div key={index.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 bg-slate-800/50 p-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusPill status={index.status} />
+                            <span className="text-xs text-slate-400">{index.embeddingModel}</span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {index.status === 'SUCCEEDED'
+                              ? `${index.chunkCount} segments · ${index.vectorDimensions} dimensions`
+                              : index.errorMessage || `Index ${index.id.slice(0, 8)}…`}
+                          </p>
+                        </div>
+                        <span className="text-xs text-slate-500">
+                          {index.completedAt ? new Date(index.completedAt).toLocaleString() : 'En attente'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  !ragIndexesLoading && <p className="text-sm text-slate-400">Aucun index créé pour cette version.</p>
+                )}
+              </section>
+
+              <section className="border-t border-slate-800 pt-5 space-y-4">
+                <div>
+                  <h4 className="text-lg font-semibold text-white flex items-center gap-2">
+                    <Search className="h-5 w-5 text-indigo-400" /> Recherche sémantique RAG
+                  </h4>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Recherche parmi les segments des index réussis du projet. Les résultats sont des passages sources, pas une réponse générée.
+                  </p>
+                </div>
+                <form onSubmit={handleRagSearch} className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    value={ragQuery}
+                    onChange={(event) => setRagQuery(event.target.value)}
+                    maxLength={4000}
+                    placeholder="Ex. Où sont conservées les données clients ?"
+                    className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-slate-100"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!ragQuery.trim() || ragSearchLoading}
+                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    {ragSearchLoading ? 'Recherche...' : 'Rechercher'}
+                  </button>
+                </form>
+                {ragSearchError && <p role="alert" className="text-sm text-rose-300">{ragSearchError}</p>}
+                {ragSearchResults && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-400">
+                      {ragSearchResults.hits?.length ?? 0} passage(s) trouvé(s) · Embeddings : {ragSearchResults.embeddingModel}
+                    </p>
+                    {(ragSearchResults.hits || []).map((hit, index) => (
+                      <article key={`${hit.datasetVersionId}-${hit.chunkIndex}-${index}`} className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-indigo-300">
+                            {hit.fileName} · v{hit.versionNumber} · {hit.sourceLocator}
+                          </p>
+                          <span className="text-xs tabular-nums text-slate-400">
+                            Score {(hit.score * 100).toFixed(1)} %
+                          </span>
+                        </div>
+                        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-200">{hit.content}</p>
+                        <p className="mt-3 text-[11px] text-slate-500">
+                          Dataset {hit.datasetId} · Version {hit.datasetVersionId} · Segment {hit.chunkIndex}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             </section>
           )}
         </>
