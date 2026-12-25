@@ -55,9 +55,11 @@ aifactory:
     dataset-preparation-timeout-seconds: ${AIFACTORY_DATASET_PREPARATION_TIMEOUT_SECONDS:120}
   rag:
     embedding-model: ${AIFACTORY_RAG_EMBEDDING_MODEL:embeddinggemma}
+    chat-model: ${AIFACTORY_RAG_CHAT_MODEL:${OLLAMA_CHAT_MODEL:llama3}}
     ollama-url: ${OLLAMA_HOST:http://127.0.0.1:11434}
     qdrant-url: ${QDRANT_URL:http://127.0.0.1:6333}
     qdrant-api-key: ${QDRANT_API_KEY:}
     allow-remote-services: ${AIFACTORY_RAG_ALLOW_REMOTE_SERVICES:false}
     index-timeout-seconds: ${AIFACTORY_RAG_INDEX_TIMEOUT_SECONDS:600}
     query-timeout-seconds: ${AIFACTORY_RAG_QUERY_TIMEOUT_SECONDS:60}
+    answer-timeout-seconds: ${AIFACTORY_RAG_ANSWER_TIMEOUT_SECONDS:180}

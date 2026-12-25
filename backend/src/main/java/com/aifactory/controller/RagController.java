@@ -1,8 +1,10 @@
 package com.aifactory.controller;
 
+import com.aifactory.api.rag.RagAnswerResponse;
 import com.aifactory.api.rag.RagIndexResponse;
 import com.aifactory.api.rag.RagSearchRequest;
 import com.aifactory.api.rag.RagSearchResponse;
+import com.aifactory.service.rag.RagAnswerService;
 import com.aifactory.service.rag.RagIndexService;
 import com.aifactory.service.rag.RagSearchService;
 import jakarta.validation.Valid;
@@ -20,10 +22,16 @@ public class RagController {
 
     private final RagIndexService indexService;
     private final RagSearchService searchService;
+    private final RagAnswerService answerService;
 
-    public RagController(RagIndexService indexService, RagSearchService searchService) {
+    public RagController(
+            RagIndexService indexService,
+            RagSearchService searchService,
+            RagAnswerService answerService
+    ) {
         this.indexService = indexService;
         this.searchService = searchService;
+        this.answerService = answerService;
     }
 
     @PostMapping("/datasets/{datasetId}/versions/{versionNumber}/rag-indexes")
@@ -64,5 +72,13 @@ public class RagController {
             @Valid @RequestBody RagSearchRequest request
     ) {
         return ResponseEntity.ok(searchService.search(projectId, request));
+    }
+
+    @PostMapping("/rag-answer")
+    public ResponseEntity<RagAnswerResponse> answer(
+            @PathVariable UUID projectId,
+            @Valid @RequestBody RagSearchRequest request
+    ) {
+        return ResponseEntity.ok(answerService.answer(projectId, request));
     }
 }

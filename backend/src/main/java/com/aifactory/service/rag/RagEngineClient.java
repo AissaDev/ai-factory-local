@@ -33,6 +33,7 @@ public class RagEngineClient {
     private final boolean allowRemoteServices;
     private final Duration indexTimeout;
     private final Duration queryTimeout;
+    private final Duration answerTimeout;
 
     public RagEngineClient(
             ObjectMapper objectMapper,
@@ -43,7 +44,8 @@ public class RagEngineClient {
             @Value("${aifactory.rag.qdrant-api-key:}") String qdrantApiKey,
             @Value("${aifactory.rag.allow-remote-services:false}") boolean allowRemoteServices,
             @Value("${aifactory.rag.index-timeout-seconds:600}") long indexTimeoutSeconds,
-            @Value("${aifactory.rag.query-timeout-seconds:60}") long queryTimeoutSeconds
+            @Value("${aifactory.rag.query-timeout-seconds:60}") long queryTimeoutSeconds,
+            @Value("${aifactory.rag.answer-timeout-seconds:180}") long answerTimeoutSeconds
     ) {
         this.objectMapper = objectMapper;
         this.pythonExecutable = pythonExecutable;
@@ -54,6 +56,7 @@ public class RagEngineClient {
         this.allowRemoteServices = allowRemoteServices;
         this.indexTimeout = Duration.ofSeconds(Math.max(30, indexTimeoutSeconds));
         this.queryTimeout = Duration.ofSeconds(Math.max(5, queryTimeoutSeconds));
+        this.answerTimeout = Duration.ofSeconds(Math.max(10, answerTimeoutSeconds));
     }
 
     public JsonNode index(
@@ -105,6 +108,28 @@ public class RagEngineClient {
                 "--limit", Integer.toString(limit)
         );
         return execute(arguments, query, queryTimeout);
+    }
+
+    public JsonNode answer(
+            UUID projectId,
+            String collectionName,
+            List<UUID> indexIds,
+            String question,
+            int limit,
+            String embeddingModel,
+            String chatModel
+    ) throws IOException, InterruptedException {
+        List<String> arguments = List.of(
+                "answer",
+                "--question-stdin",
+                "--project-id", projectId.toString(),
+                "--index-ids", objectMapper.writeValueAsString(indexIds.stream().map(UUID::toString).toList()),
+                "--embedding-model", embeddingModel,
+                "--chat-model", chatModel,
+                "--collection-name", collectionName,
+                "--limit", Integer.toString(limit)
+        );
+        return execute(arguments, question, answerTimeout);
     }
 
     private JsonNode execute(List<String> arguments, String standardInput, Duration timeout)
