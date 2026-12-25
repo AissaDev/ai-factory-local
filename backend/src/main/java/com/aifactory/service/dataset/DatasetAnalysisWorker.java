@@ -52,13 +52,15 @@ public class DatasetAnalysisWorker {
 
     @Async("datasetAnalysisExecutor")
     public void execute(UUID analysisId) {
-        DatasetAnalysis analysis = analysisRepository.findWithDatasetVersionById(analysisId).orElse(null);
+        DatasetAnalysis analysis = analysisRepository.findById(analysisId).orElse(null);
         if (analysis == null || analysis.getStatus() != DatasetAnalysisStatus.QUEUED) {
             return;
         }
 
         Path temporaryDirectory = null;
         try {
+            String storageKey = analysisRepository.findStorageKeyByAnalysisId(analysisId)
+                    .orElseThrow(() -> new IllegalStateException("La référence du fichier source est introuvable."));
             analysis.markRunning();
             analysis = analysisRepository.save(analysis);
 
@@ -67,7 +69,7 @@ public class DatasetAnalysisWorker {
                 throw new IllegalStateException("Le script local de profilage est introuvable.");
             }
 
-            Path inputFile = fileStorage.resolveForRead(analysis.getDatasetVersion().getStorageKey());
+            Path inputFile = fileStorage.resolveForRead(storageKey);
             temporaryDirectory = Files.createTempDirectory("aifactory-dataset-profile-");
             Path stdoutFile = temporaryDirectory.resolve("profile.json");
             Path stderrFile = temporaryDirectory.resolve("worker-error.log");
