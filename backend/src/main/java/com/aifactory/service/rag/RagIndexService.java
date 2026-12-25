@@ -5,6 +5,9 @@ import com.aifactory.domain.dataset.DatasetReviewStatus;
 import com.aifactory.domain.dataset.DatasetVersion;
 import com.aifactory.domain.dataset.DatasetVersionKind;
 import com.aifactory.domain.rag.RagIndex;
+import com.aifactory.domain.rag.RagIndexStatus;
+import com.aifactory.domain.project.DataClassification;
+import com.aifactory.domain.project.TeacherDataPolicy;
 import com.aifactory.repository.dataset.DatasetRepository;
 import com.aifactory.repository.dataset.DatasetVersionRepository;
 import com.aifactory.repository.project.AIProjectRepository;
@@ -14,6 +17,8 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,7 +35,9 @@ public class RagIndexService {
     private final DatasetVersionRepository versionRepository;
     private final RagIndexRepository indexRepository;
     private final RagIndexWorker worker;
+    private final RagIndexFailureService failureService;
     private final String embeddingModel;
+    private final boolean allowRemoteServices;
 
     public RagIndexService(
             AIProjectRepository projectRepository,
@@ -38,14 +45,18 @@ public class RagIndexService {
             DatasetVersionRepository versionRepository,
             RagIndexRepository indexRepository,
             RagIndexWorker worker,
-            @Value("${aifactory.rag.embedding-model:embeddinggemma}") String embeddingModel
+            RagIndexFailureService failureService,
+            @Value("${aifactory.rag.embedding-model:embeddinggemma}") String embeddingModel,
+            @Value("${aifactory.rag.allow-remote-services:false}") boolean allowRemoteServices
     ) {
         this.projectRepository = projectRepository;
         this.datasetRepository = datasetRepository;
         this.versionRepository = versionRepository;
         this.indexRepository = indexRepository;
         this.worker = worker;
+        this.failureService = failureService;
         this.embeddingModel = embeddingModel;
+        this.allowRemoteServices = allowRemoteServices;
     }
 
     public RagIndexResponse requestIndex(UUID projectId, UUID datasetId, int versionNumber) {
@@ -57,12 +68,26 @@ public class RagIndexService {
         DatasetVersion version = versionRepository.findByDataset_IdAndVersionNumber(datasetId, versionNumber)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version de dataset introuvable."));
 
+        validateRemoteDataPolicy(project.getDefaultTeacherDataPolicy(), project.getDefaultDataClassification(),
+                version.getDataset().getDataClassification());
+
         if (version.getKind() == DatasetVersionKind.PREPARED
                 && version.getReviewStatus() != DatasetReviewStatus.APPROVED) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Une version préparée doit être approuvée manuellement avant son indexation RAG."
             );
+        }
+
+        var existing = indexRepository.findAllByDatasetVersion_IdOrderByCreatedAtDesc(version.getId())
+                .stream()
+                .filter(index -> embeddingModel.equals(index.getEmbeddingModel()))
+                .filter(index -> index.getStatus() == RagIndexStatus.SUCCEEDED
+                        || index.getStatus() == RagIndexStatus.QUEUED
+                        || index.getStatus() == RagIndexStatus.RUNNING)
+                .findFirst();
+        if (existing.isPresent()) {
+            return RagIndexResponse.from(existing.get());
         }
 
         String collectionName = RagCollectionNames.forProject(projectId, embeddingModel);
@@ -87,12 +112,31 @@ public class RagIndexService {
         try {
             worker.execute(indexId);
         } catch (TaskRejectedException exception) {
-            indexRepository.findById(indexId).ifPresent(index -> {
-                if (index.getStatus() == com.aifactory.domain.rag.RagIndexStatus.QUEUED) {
-                    index.markFailed("La file locale d'indexation RAG est saturée. Réessayez plus tard.");
-                    indexRepository.save(index);
-                }
-            });
+            failureService.failIfQueued(
+                    indexId,
+                    "La file locale d'indexation RAG est saturée. Réessayez plus tard."
+            );
+        }
+    }
+
+    private void validateRemoteDataPolicy(
+            TeacherDataPolicy policy,
+            DataClassification projectClassification,
+            DataClassification datasetClassification
+    ) {
+        if (!allowRemoteServices) return;
+        if (policy != TeacherDataPolicy.APPROVED_REMOTE) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Les services RAG distants exigent la politique APPROVED_REMOTE du projet."
+            );
+        }
+        if (projectClassification.securityLevel() >= DataClassification.CONFIDENTIAL.securityLevel()
+                || datasetClassification.securityLevel() >= DataClassification.CONFIDENTIAL.securityLevel()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Les données CONFIDENTIAL/RESTRICTED ne peuvent pas être envoyées vers des services RAG distants."
+            );
         }
     }
 
