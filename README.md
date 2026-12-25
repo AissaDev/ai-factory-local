@@ -1,76 +1,96 @@
-# 🚀 AI Factory Local (`ai-factory-local`)
+# AI Factory Local
 
-Plateforme industrielle locale d'intelligence artificielle conçue pour l'orchestration, l'entraînement sécurisé de modèles de langage (Fine-Tuning LoRA), la vectorisation RAG et l'anonymisation stricte des données (conformité RGPD), le tout 100% hors-ligne.
+**AI Factory Local** est une plateforme local-first destinée à produire des modèles et assistants IA personnalisés à partir des datasets, documents et modèles existants de ses clients.
 
----
+L'utilisateur peut piloter la production en langage naturel. Des IA enseignantes (GPT, Claude, Gemini ou modèles locaux) peuvent aider à analyser les besoins, préparer des exemples et évaluer les résultats. Le fine-tuning, l'indexation RAG et l'inférence du modèle cible sont exécutés dans l'environnement local lorsque les capacités matérielles et les licences le permettent.
 
-## 🏗️ Architecture du Monorepo
+> Le mode local est la politique par défaut. L'utilisation d'une IA enseignante distante est optionnelle et devra être soumise à une politique explicite de transfert de données. Le projet ne doit pas être décrit comme « 100 % hors ligne » lorsque des fournisseurs distants sont configurés.
 
-Le projet est structuré sous forme de monorepo modulaire :
+## Vision et livrables
+
+La plateforme prend en charge trois résultats distincts :
+
+1. **Modèle fine-tuné** : modèle de base adapté par un véritable entraînement (LoRA/QLoRA), avec artefact et rapport.
+2. **Assistant RAG** : modèle existant associé à une base documentaire indexée, une configuration de recherche et des sources citées. Le RAG seul ne modifie pas les poids du modèle.
+3. **Solution hybride** : modèle adapté par fine-tuning et connecté à une base RAG versionnée.
+
+Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'orienter le comportement visé, d'analyser les erreurs, de comparer des versions et de proposer de nouvelles expériences. Les actions qui ont un effet sont contrôlées par le backend et peuvent nécessiter une validation humaine.
+
+## Documentation de référence
+
+- [Architecture produit et technique v0.3](docs/AI_FACTORY_LOCAL_ARCHITECTURE_v0.3.md)
+- [Audit initial du dépôt](docs/REPOSITORY_AUDIT_2026-12-25.md)
+- [Contrat de développement autonome](AGENT_DEVELOPMENT_CONTRACT.md)
+
+## Architecture actuelle du monorepo
 
 ```text
 ai-factory-local/
-├── .github/
-│   └── workflows/
-│       └── ci.yml                 # Pipeline CI/CD GitHub Actions
-├── backend/                       # API Spring Boot (Java 17)
-│   ├── src/
-│   └── pom.xml
-├── frontend/                      # Interface React & Vite (Tailwind CSS)
-│   ├── src/
-│   ├── package.json
-│   └── vite.config.js
-├── ai-engine/                     # Moteur Python (Fine-Tuning & RGPD)
-│   ├── pii_anonymizer.py
-│   └── training_simulator.py
-└── docker-compose.yml             # Infrastructure locale (Ollama & Qdrant)
-🛠️ Stack Technologique
-Frontend : React 18, Vite, Tailwind CSS, Lucide Icons, Recharts.
+├── .github/workflows/ci.yml
+├── backend/       # API Spring Boot / Java 17
+├── frontend/      # React 18 / Vite / Tailwind
+├── ai-engine/     # Scripts Python de préparation et d'entraînement
+└── docker-compose.yml
+```
 
-Backend : Java 17, Spring Boot 3, Spring AI, Serveurs MCP (Model Context Protocol).
+Le choix de départ est un backend Spring Boot modulaire, un moteur Python séparé et des services locaux. Kafka, Kubernetes et les microservices distribués ne sont pas introduits avant qu'un besoin mesuré le justifie.
 
-Moteur IA & Data : Python, scripts de masquage PII/RGPD, simulation LoRA.
+## État fonctionnel
 
-Infrastructure : Docker, Ollama (Inférence locale), Qdrant (Base de données vectorielle).
+Le dépôt est actuellement au stade de prototype. Certaines vues et opérations historiques sont encore des démonstrations. En particulier, le script `ai-engine/scripts/train_local.py` présent dans la base auditée simule des métriques et ne réalise pas un fine-tuning réel. Les données codées en dur dans l'interface ne doivent pas être interprétées comme des ressources existantes.
 
-⚙️ Prérequis
-Assure-toi d'avoir installé les outils suivants sur ta machine :
+Consulter l'audit et la CI avant de considérer une fonctionnalité comme opérationnelle. Une fonctionnalité ne sera annoncée comme réelle qu'après implémentation et vérification de son exécution.
 
-Java Development Kit (JDK) 17+
+## Prérequis de développement
 
-Node.js (v18+) & npm
+- JDK 17+
+- Maven 3.9+
+- Node.js 20+ et npm
+- Python 3.11+
+- Docker Desktop / Docker Engine pour les services locaux
 
-Python (v3.10+)
+Le fine-tuning GPU dépend du modèle choisi, de sa licence, de la mémoire GPU et du système. Sous Windows, WSL2/Linux peut être requis selon la pile PyTorch/quantification retenue. La compatibilité matérielle sera vérifiée avant tout lancement d'entraînement.
 
-Docker & Docker Compose
+## Démarrage actuel
 
-🚀 Guide de Démarrage Rapide
-1. Lancer l'infrastructure locale (Docker)
-Démarre les conteneurs Ollama et Qdrant pour la vectorisation et l'inférence :
+### Infrastructure locale
 
-Bash
-docker-compose up -d
-2. Démarrer le Backend (Spring Boot)
-Va dans le dossier backend et lance l'application :
+```bash
+docker compose up -d
+```
 
-Bash
+### Backend
+
+```bash
 cd backend
 mvn spring-boot:run
-(Le serveur s'exécutera sur http://localhost:8080)
+```
 
-3. Démarrer le Frontend (React / Vite)
-Ouvre un nouveau terminal, place-toi dans le dossier frontend, installe les dépendances et lance le serveur de développement :
+### Frontend
 
-Bash
+```bash
 cd frontend
-npm install
-npm run dev -- --force
-(L'interface utilisateur sera accessible sur http://localhost:5173)
+npm ci
+npm run dev
+```
 
-🔒 Conformité RGPD & Sécurité
-100% Offline : Aucune donnée sensible ne quitte l'infrastructure locale de l'entreprise.
+### Tests Python disponibles
 
-Masquage PII : Le moteur Python intégré détecte et masque automatiquement les données personnelles (noms, emails, numéros de téléphone) avant l'ingestion ou l'entraînement.
+```bash
+python -m compileall -q ai-engine
+python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
+```
 
-📄 Licence
-Ce projet est développé sous licence propriétaire interne pour l'usine logicielle locale.
+La CI exécute les vérifications Maven, le build frontend et les tests Python.
+
+## Données et confidentialité
+
+- Les données du client restent locales par défaut.
+- Les clés API de fournisseurs enseignants ne doivent jamais être stockées dans Git ou exposées au navigateur.
+- Toute transmission à un service distant doit être explicitement autorisée par la politique du projet.
+- L'anonymisation automatique est une mesure de réduction du risque ; elle ne garantit pas à elle seule la conformité RGPD.
+- Les datasets, configurations, prompts, évaluations et artefacts doivent être versionnés et traçables.
+
+## Licence
+
+Projet à usage propriétaire interne ; les conditions de distribution commerciale et les licences des modèles/datasets utilisés devront être vérifiées avant toute livraison.
