@@ -6,6 +6,7 @@ import com.aifactory.api.rag.RagSearchResponse;
 import com.aifactory.service.rag.RagIndexService;
 import com.aifactory.service.rag.RagSearchService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,7 +33,10 @@ public class RagController {
             @PathVariable int versionNumber
     ) {
         RagIndexResponse response = indexService.requestIndex(projectId, datasetId, versionNumber);
-        return ResponseEntity.accepted()
+        HttpStatus status = response.status() == com.aifactory.domain.rag.RagIndexStatus.SUCCEEDED
+                ? HttpStatus.OK
+                : HttpStatus.ACCEPTED;
+        return ResponseEntity.status(status)
                 .location(URI.create("/api/projects/" + projectId + "/rag-indexes/" + response.id()))
                 .body(response);
     }
