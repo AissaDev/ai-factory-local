@@ -1,0 +1,1 @@
+This directory stores the local file-backed H2 database. Database files are ignored by Git.
