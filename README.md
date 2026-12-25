@@ -21,6 +21,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Architecture produit et technique v0.3](docs/AI_FACTORY_LOCAL_ARCHITECTURE_v0.3.md)
 - [Audit initial du dépôt](docs/REPOSITORY_AUDIT_2026-12-25.md)
 - [Contrat de développement autonome](AGENT_DEVELOPMENT_CONTRACT.md)
+- [Registre des datasets et modèles v0.1](docs/DATASET_AND_MODEL_REGISTRY_v0.1.md)
 
 ## Architecture actuelle du monorepo
 
@@ -82,6 +83,15 @@ python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
 ```
 
 La CI exécute les vérifications Maven, le build frontend et les tests Python.
+
+## Registres locaux disponibles dans le prototype
+
+- Projets et demandes de production persistés via l'API Spring Boot.
+- Import local de datasets CSV, JSON, JSONL, TXT, Markdown et PDF (50 Mo maximum), avec versions immuables et empreinte SHA-256.
+- Catalogue de références de modèles Hugging Face, Ollama et répertoires locaux. Le statut REGISTERED ne confirme pas encore le téléchargement ou la disponibilité du modèle.
+- Création d'une ProductionRun uniquement avec des ressources dataset/modèle enregistrées dans le même projet.
+
+Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Les limites et endpoints sont documentés dans le guide du registre.
 
 ## Données et confidentialité
 

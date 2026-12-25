@@ -2,11 +2,15 @@ package com.aifactory.service.production;
 
 import com.aifactory.api.production.CreateProductionRunRequest;
 import com.aifactory.api.production.ProductionRunResponse;
+import com.aifactory.domain.dataset.DatasetVersion;
+import com.aifactory.domain.model.BaseModelReference;
 import com.aifactory.domain.production.ProductionRun;
 import com.aifactory.domain.production.ProductionStrategy;
 import com.aifactory.domain.project.AIProject;
 import com.aifactory.domain.project.DataClassification;
 import com.aifactory.domain.project.TeacherDataPolicy;
+import com.aifactory.repository.dataset.DatasetVersionRepository;
+import com.aifactory.repository.model.BaseModelReferenceRepository;
 import com.aifactory.repository.production.ProductionRunRepository;
 import com.aifactory.repository.project.AIProjectRepository;
 import com.aifactory.service.project.ProjectService;
@@ -23,22 +27,24 @@ import java.util.UUID;
 public class ProductionRunService {
 
     private final AIProjectRepository projectRepository;
+    private final DatasetVersionRepository datasetVersionRepository;
+    private final BaseModelReferenceRepository baseModelRepository;
     private final ProductionRunRepository productionRunRepository;
 
     public ProductionRunService(
             AIProjectRepository projectRepository,
+            DatasetVersionRepository datasetVersionRepository,
+            BaseModelReferenceRepository baseModelRepository,
             ProductionRunRepository productionRunRepository
     ) {
         this.projectRepository = projectRepository;
+        this.datasetVersionRepository = datasetVersionRepository;
+        this.baseModelRepository = baseModelRepository;
         this.productionRunRepository = productionRunRepository;
     }
 
     public ProductionRunResponse create(UUID projectId, CreateProductionRunRequest request) {
-        AIProject project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Projet introuvable : " + projectId
-                ));
+        AIProject project = findProject(projectId);
 
         ProductionStrategy strategy = request.requestedStrategy() == null
                 ? ProductionStrategy.AUTO
@@ -46,13 +52,23 @@ public class ProductionRunService {
         TeacherDataPolicy teacherPolicy = request.teacherDataPolicy() == null
                 ? project.getDefaultTeacherDataPolicy()
                 : request.teacherDataPolicy();
+
+        DatasetVersion datasetVersion = resolveDatasetVersion(projectId, request.datasetVersionId());
+        BaseModelReference baseModel = resolveBaseModel(projectId, request.baseModelReference());
+
+        validateInputs(strategy, datasetVersion, baseModel);
+
+        DataClassification minimumClassification = project.getDefaultDataClassification();
+        if (datasetVersion != null
+                && datasetVersion.getDataset().getDataClassification().securityLevel()
+                > minimumClassification.securityLevel()) {
+            minimumClassification = datasetVersion.getDataset().getDataClassification();
+        }
+
         DataClassification classification = resolveDataClassification(
-                project.getDefaultDataClassification(),
+                minimumClassification,
                 request.dataClassification()
         );
-
-        String modelReference = normalizeModelReference(request.baseModelReference());
-        validateInputs(strategy, request.datasetVersionId(), modelReference);
         validateTeacherDataPolicy(teacherPolicy, classification);
 
         ProductionRun run = ProductionRun.draft(
@@ -60,8 +76,8 @@ public class ProductionRunService {
                 request.name().trim(),
                 request.objective().trim(),
                 strategy,
-                request.datasetVersionId(),
-                modelReference,
+                datasetVersion,
+                baseModel,
                 teacherPolicy,
                 classification
         );
@@ -89,6 +105,14 @@ public class ProductionRunService {
                 ));
     }
 
+    private AIProject findProject(UUID projectId) {
+        return projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Projet introuvable : " + projectId
+                ));
+    }
+
     private void ensureProjectExists(UUID projectId) {
         if (!projectRepository.existsById(projectId)) {
             throw new ResponseStatusException(
@@ -98,52 +122,66 @@ public class ProductionRunService {
         }
     }
 
+    private DatasetVersion resolveDatasetVersion(UUID projectId, UUID datasetVersionId) {
+        if (datasetVersionId == null) {
+            return null;
+        }
+        return datasetVersionRepository.findByIdAndDataset_Project_Id(datasetVersionId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Version de dataset introuvable dans ce projet."
+                ));
+    }
+
+    private BaseModelReference resolveBaseModel(UUID projectId, String requestedReference) {
+        String modelReference = normalizeModelReference(requestedReference);
+        if (modelReference == null) {
+            return null;
+        }
+        return baseModelRepository.findByProject_IdAndModelReference(projectId, modelReference)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Modèle de base non enregistré dans ce projet."
+                ));
+    }
+
     private void validateInputs(
             ProductionStrategy strategy,
-            UUID datasetVersionId,
-            String baseModelReference
+            DatasetVersion datasetVersion,
+            BaseModelReference baseModel
     ) {
-        boolean hasDataset = datasetVersionId != null;
-        boolean hasModel = baseModelReference != null;
+        boolean hasDataset = datasetVersion != null;
+        boolean hasModel = baseModel != null;
 
         if (!hasDataset && !hasModel) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Une production doit partir d'au moins un dataset ou d'un modèle de base."
+                    "Une production doit partir d'au moins un dataset ou d'un modèle de base enregistré."
             );
         }
 
         if (strategy != ProductionStrategy.AUTO && (!hasDataset || !hasModel)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Les stratégies FINE_TUNING, RAG et HYBRID exigent une référence de dataset et un modèle de base."
+                    "Les stratégies FINE_TUNING, RAG et HYBRID exigent un dataset et un modèle enregistrés dans le projet."
             );
         }
     }
 
     private DataClassification resolveDataClassification(
-            DataClassification projectClassification,
+            DataClassification minimumClassification,
             DataClassification requestedClassification
     ) {
         if (requestedClassification == null) {
-            return projectClassification;
+            return minimumClassification;
         }
-        if (classificationLevel(requestedClassification) < classificationLevel(projectClassification)) {
+        if (requestedClassification.securityLevel() < minimumClassification.securityLevel()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Une production ne peut pas réduire la classification de sécurité de son projet."
+                    "Une production ne peut pas réduire la classification du projet ou de son dataset."
             );
         }
         return requestedClassification;
-    }
-
-    private int classificationLevel(DataClassification classification) {
-        return switch (classification) {
-            case PUBLIC -> 0;
-            case INTERNAL -> 1;
-            case CONFIDENTIAL -> 2;
-            case RESTRICTED -> 3;
-        };
     }
 
     private void validateTeacherDataPolicy(

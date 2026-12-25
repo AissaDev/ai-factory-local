@@ -1,5 +1,8 @@
 package com.aifactory.controller;
 
+import com.aifactory.repository.dataset.DatasetRepository;
+import com.aifactory.repository.dataset.DatasetVersionRepository;
+import com.aifactory.repository.model.BaseModelReferenceRepository;
 import com.aifactory.repository.production.ProductionRunRepository;
 import com.aifactory.repository.project.AIProjectRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -10,15 +13,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
-import org.hamcrest.Matchers;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,7 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.datasource.password=",
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.open-in-view=false",
-        "spring.h2.console.enabled=false"
+        "spring.h2.console.enabled=false",
+        "aifactory.storage.datasets-path=target/test-datasets"
 })
 class ProductionRunApiIntegrationTest {
 
@@ -48,9 +55,21 @@ class ProductionRunApiIntegrationTest {
     @Autowired
     private ProductionRunRepository productionRunRepository;
 
+    @Autowired
+    private DatasetRepository datasetRepository;
+
+    @Autowired
+    private DatasetVersionRepository datasetVersionRepository;
+
+    @Autowired
+    private BaseModelReferenceRepository baseModelRepository;
+
     @BeforeEach
     void cleanDatabase() {
         productionRunRepository.deleteAll();
+        baseModelRepository.deleteAll();
+        datasetVersionRepository.deleteAll();
+        datasetRepository.deleteAll();
         projectRepository.deleteAll();
     }
 
@@ -78,8 +97,173 @@ class ProductionRunApiIntegrationTest {
     }
 
     @Test
-    void shouldCreateAndRetrieveFineTuningProductionRun() throws Exception {
+    void shouldUploadDatasetAndCreateImmutableVersionOne() throws Exception {
         String projectId = createProject();
+
+        MvcResult result = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset de test"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Dataset de test"))
+                .andExpect(jsonPath("$.latestVersion.versionNumber").value(1))
+                .andExpect(jsonPath("$.latestVersion.sha256").isNotEmpty())
+                .andExpect(jsonPath("$.latestVersion.storageKey").doesNotExist())
+                .andReturn();
+
+        JsonNode dataset = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(dataset.get("latestVersion").get("fileSizeBytes").asLong()).isGreaterThan(0);
+        assertThat(dataset.get("latestVersion").get("sha256").asText()).hasSize(64);
+        assertThat(datasetRepository.count()).isEqualTo(1);
+        assertThat(datasetVersionRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldCreateNewDatasetVersionWithoutOverwritingPreviousVersion() throws Exception {
+        String projectId = createProject();
+        String datasetId = createDatasetId(projectId, "INTERNAL");
+
+        mockMvc.perform(multipart(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions",
+                        projectId,
+                        datasetId
+                ).file(csvFile("faq-v2.csv", "question,answer\nQ2,A2\n")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.versionNumber").value(2));
+
+        mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions",
+                        projectId,
+                        datasetId
+                ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].versionNumber").value(2))
+                .andExpect(jsonPath("$[1].versionNumber").value(1));
+
+        mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}",
+                        projectId,
+                        datasetId,
+                        2
+                ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.originalFileName").value("faq-v2.csv"));
+
+        assertThat(datasetVersionRepository.count()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRejectUnsupportedDatasetFileExtension() throws Exception {
+        String projectId = createProject();
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "payload.exe",
+                MediaType.APPLICATION_OCTET_STREAM_VALUE,
+                "not a dataset".getBytes(StandardCharsets.UTF_8)
+        );
+
+        mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(file)
+                        .param("name", "Fichier interdit"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(datasetRepository.count()).isZero();
+    }
+
+
+    @Test
+    void shouldRejectEmptyDatasetFile() throws Exception {
+        String projectId = createProject();
+        MockMultipartFile emptyFile = new MockMultipartFile(
+                "file",
+                "empty.csv",
+                "text/csv",
+                new byte[0]
+        );
+
+        mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(emptyFile)
+                        .param("name", "Fichier vide"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(datasetRepository.count()).isZero();
+    }
+
+    @Test
+    void shouldRejectDatasetClassificationLowerThanProjectDefault() throws Exception {
+        String projectId = createProject("Projet confidentiel", "CONFIDENTIAL");
+
+        mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset sous-classé")
+                        .param("dataClassification", "INTERNAL"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(datasetRepository.count()).isZero();
+    }
+
+    @Test
+    void shouldRegisterBaseModelAndExposeItsProvenance() throws Exception {
+        String projectId = createProject();
+
+        mockMvc.perform(post("/api/projects/{projectId}/models", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "displayName": "Mistral Base",
+                                  "modelReference": "hf://org/mistral-base",
+                                  "sourceType": "HUGGING_FACE",
+                                  "licenseIdentifier": "Apache-2.0"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("REGISTERED"))
+                .andExpect(jsonPath("$.sourceType").value("HUGGING_FACE"))
+                .andExpect(jsonPath("$.modelReference").value("hf://org/mistral-base"));
+
+        mockMvc.perform(get("/api/projects/{projectId}/models", projectId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].displayName").value("Mistral Base"));
+    }
+
+    @Test
+    void shouldRejectModelReferenceWithWrongSourcePrefix() throws Exception {
+        String projectId = createProject();
+
+        mockMvc.perform(post("/api/projects/{projectId}/models", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "displayName": "Mauvaise source",
+                                  "modelReference": "ollama://llama3",
+                                  "sourceType": "HUGGING_FACE"
+                                }
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldRejectDuplicateModelReferenceWithinProject() throws Exception {
+        String projectId = createProject();
+        registerModel(projectId);
+
+        mockMvc.perform(post("/api/projects/{projectId}/models", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "displayName": "Modèle dupliqué",
+                                  "modelReference": "hf://org/base-model",
+                                  "sourceType": "HUGGING_FACE"
+                                }
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void shouldCreateAndRetrieveFineTuningProductionRunUsingRegisteredResources() throws Exception {
+        String projectId = createProject();
+        String datasetVersionId = createDataset(projectId, "INTERNAL");
+        String modelReference = registerModel(projectId);
 
         MvcResult result = mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -89,10 +273,10 @@ class ProductionRunApiIntegrationTest {
                                   "objective": "Adapter le modèle aux questions métier validées",
                                   "requestedStrategy": "FINE_TUNING",
                                   "datasetVersionId": "%s",
-                                  "baseModelReference": "hf://org/base-model",
+                                  "baseModelReference": "%s",
                                   "dataClassification": "INTERNAL"
                                 }
-                                """.formatted(UUID.randomUUID())))
+                                """.formatted(datasetVersionId, modelReference)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.requestedStrategy").value("FINE_TUNING"))
@@ -109,7 +293,8 @@ class ProductionRunApiIntegrationTest {
                 ))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.objective").value("Adapter le modèle aux questions métier validées"))
-                .andExpect(jsonPath("$.baseModelReference").value("hf://org/base-model"));
+                .andExpect(jsonPath("$.baseModelReference").value(modelReference))
+                .andExpect(jsonPath("$.datasetVersionId").value(datasetVersionId));
 
         assertThat(productionRunRepository.count()).isEqualTo(1);
     }
@@ -117,6 +302,7 @@ class ProductionRunApiIntegrationTest {
     @Test
     void shouldAllowAutoStrategyToStartFromDatasetOnly() throws Exception {
         String projectId = createProject();
+        String datasetVersionId = createDataset(projectId, "INTERNAL");
 
         mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -127,16 +313,16 @@ class ProductionRunApiIntegrationTest {
                                   "requestedStrategy": "AUTO",
                                   "datasetVersionId": "%s"
                                 }
-                                """.formatted(UUID.randomUUID())))
+                                """.formatted(datasetVersionId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.requestedStrategy").value("AUTO"))
-                .andExpect(jsonPath("$.baseModelReference").value(Matchers.nullValue()));
+                .andExpect(jsonPath("$.baseModelReference").value(nullValue()));
     }
-
 
     @Test
     void shouldAllowAutoStrategyToStartFromBaseModelOnly() throws Exception {
         String projectId = createProject();
+        String modelReference = registerModel(projectId);
 
         mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -145,17 +331,18 @@ class ProductionRunApiIntegrationTest {
                                   "name": "Diagnostic modèle",
                                   "objective": "Évaluer le modèle avant de sélectionner un dataset",
                                   "requestedStrategy": "AUTO",
-                                  "baseModelReference": "hf://org/base-model"
+                                  "baseModelReference": "%s"
                                 }
-                                """))
+                                """.formatted(modelReference)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.requestedStrategy").value("AUTO"))
-                .andExpect(jsonPath("$.baseModelReference").value("hf://org/base-model"));
+                .andExpect(jsonPath("$.baseModelReference").value(modelReference));
     }
 
     @Test
-    void shouldRejectExplicitFineTuningWithoutDatasetOrBaseModel() throws Exception {
+    void shouldRejectExplicitFineTuningWithoutDataset() throws Exception {
         String projectId = createProject();
+        String modelReference = registerModel(projectId);
 
         mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -164,9 +351,9 @@ class ProductionRunApiIntegrationTest {
                                   "name": "Fine-tuning incomplet",
                                   "objective": "Adapter le comportement",
                                   "requestedStrategy": "FINE_TUNING",
-                                  "baseModelReference": "hf://org/base-model"
+                                  "baseModelReference": "%s"
                                 }
-                                """))
+                                """.formatted(modelReference)))
                 .andExpect(status().isBadRequest());
     }
 
@@ -187,8 +374,9 @@ class ProductionRunApiIntegrationTest {
     }
 
     @Test
-    void shouldRejectRemoteTeacherForConfidentialData() throws Exception {
+    void shouldRejectRemoteTeacherForConfidentialDataset() throws Exception {
         String projectId = createProject();
+        String datasetVersionId = createDataset(projectId, "CONFIDENTIAL");
 
         mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -198,30 +386,16 @@ class ProductionRunApiIntegrationTest {
                                   "objective": "Créer un assistant interne",
                                   "requestedStrategy": "AUTO",
                                   "datasetVersionId": "%s",
-                                  "dataClassification": "CONFIDENTIAL",
                                   "teacherDataPolicy": "APPROVED_REMOTE"
                                 }
-                                """.formatted(UUID.randomUUID())))
+                                """.formatted(datasetVersionId)))
                 .andExpect(status().isBadRequest());
     }
 
-
     @Test
-    void shouldRejectLowerDataClassificationThanProjectDefault() throws Exception {
-        MvcResult projectResult = mockMvc.perform(post("/api/projects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "name": "Projet confidentiel",
-                                  "defaultTeacherDataPolicy": "LOCAL_ONLY",
-                                  "defaultDataClassification": "CONFIDENTIAL"
-                                }
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        String projectId = objectMapper.readTree(projectResult.getResponse().getContentAsString())
-                .get("id")
-                .asText();
+    void shouldRejectProductionClassificationLowerThanDatasetClassification() throws Exception {
+        String projectId = createProject();
+        String datasetVersionId = createDataset(projectId, "CONFIDENTIAL");
 
         mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -234,8 +408,44 @@ class ProductionRunApiIntegrationTest {
                                   "dataClassification": "PUBLIC",
                                   "teacherDataPolicy": "LOCAL_ONLY"
                                 }
-                                """.formatted(UUID.randomUUID())))
+                                """.formatted(datasetVersionId)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDatasetDoesNotBelongToProject() throws Exception {
+        String projectId = createProject();
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Dataset absent",
+                                  "objective": "Vérifier la référence dataset",
+                                  "requestedStrategy": "AUTO",
+                                  "datasetVersionId": "%s"
+                                }
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenModelIsNotRegisteredInProject() throws Exception {
+        String projectId = createProject();
+        String datasetVersionId = createDataset(projectId, "INTERNAL");
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Modèle absent",
+                                  "objective": "Vérifier la référence modèle",
+                                  "requestedStrategy": "FINE_TUNING",
+                                  "datasetVersionId": "%s",
+                                  "baseModelReference": "hf://unknown/model"
+                                }
+                                """.formatted(datasetVersionId)))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -256,19 +466,76 @@ class ProductionRunApiIntegrationTest {
     }
 
     private String createProject() throws Exception {
+        return createProject("Projet de test", "INTERNAL");
+    }
+
+    private String createProject(String name, String classification) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/projects")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "name": "Projet de test",
-                                  "description": "Projet créé par le test d'intégration"
+                                  "name": "%s",
+                                  "description": "Projet créé par le test d'intégration",
+                                  "defaultDataClassification": "%s"
                                 }
-                                """))
+                                """.formatted(name, classification)))
                 .andExpect(status().isCreated())
                 .andReturn();
 
         return objectMapper.readTree(result.getResponse().getContentAsString())
                 .get("id")
                 .asText();
+    }
+
+    private String createDataset(String projectId, String classification) throws Exception {
+        MvcResult result = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset de test")
+                        .param("dataClassification", classification))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("latestVersion")
+                .get("id")
+                .asText();
+    }
+
+    private String createDatasetId(String projectId, String classification) throws Exception {
+        MvcResult result = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset de test")
+                        .param("dataClassification", classification))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readTree(result.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+    }
+
+    private String registerModel(String projectId) throws Exception {
+        mockMvc.perform(post("/api/projects/{projectId}/models", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "displayName": "Modèle de base",
+                                  "modelReference": "hf://org/base-model",
+                                  "sourceType": "HUGGING_FACE",
+                                  "licenseIdentifier": "Apache-2.0"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        return "hf://org/base-model";
+    }
+
+    private MockMultipartFile csvFile(String fileName, String content) {
+        return new MockMultipartFile(
+                "file",
+                fileName,
+                "text/csv",
+                content.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }
