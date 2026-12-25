@@ -82,7 +82,10 @@ class ProductionRunApiIntegrationTest {
         datasetAnalysisRepository.deleteAll();
         productionRunRepository.deleteAll();
         baseModelRepository.deleteAll();
-        datasetVersionRepository.deleteAll();
+        for (var dataset : datasetRepository.findAll()) {
+            datasetVersionRepository.findAllByDataset_IdOrderByVersionNumberDesc(dataset.getId())
+                    .forEach(datasetVersionRepository::delete);
+        }
         datasetRepository.deleteAll();
         projectRepository.deleteAll();
     }
