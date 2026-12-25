@@ -57,6 +57,8 @@ def infer_value_type(value: Any) -> str:
         return "object" if isinstance(value, dict) else "array"
     if isinstance(value, str):
         candidate = value.strip()
+        if re.fullmatch(r"0\\d+", candidate):
+            return "string"
         lowered = candidate.lower()
         if lowered in {"true", "false", "oui", "non"}:
             return "boolean"
@@ -106,14 +108,17 @@ def profile_csv(path: Path) -> tuple[dict[str, Any], int, int]:
         reader = csv.DictReader(stream)
         if not reader.fieldnames:
             raise DatasetProfileError("Le fichier CSV ne contient pas d'en-tête exploitable.")
-        headers = [header or f"column_{index + 1}" for index, header in enumerate(reader.fieldnames)]
+        raw_headers = reader.fieldnames
+        if any(header is None or not header.strip() for header in raw_headers):
+            raise DatasetProfileError("Le fichier CSV contient un nom de colonne vide.")
+        headers = [header.strip() for header in raw_headers]
         if len(set(headers)) != len(headers):
             raise DatasetProfileError("Le fichier CSV contient des noms de colonnes dupliqués.")
         accumulators = {header: ColumnAccumulator() for header in headers}
         for row in reader:
             records += 1
-            for header in headers:
-                email_count, phone_count = accumulators[header].add(row.get(header))
+            for raw_header, header in zip(raw_headers, headers):
+                email_count, phone_count = accumulators[header].add(row.get(raw_header))
                 emails += email_count
                 phones += phone_count
     return {
