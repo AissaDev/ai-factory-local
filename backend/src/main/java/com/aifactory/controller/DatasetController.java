@@ -56,6 +56,15 @@ public class DatasetController {
         return ResponseEntity.ok(datasetService.findVersions(projectId, datasetId));
     }
 
+    @GetMapping("/{datasetId}/versions/{versionNumber}")
+    public ResponseEntity<DatasetVersionResponse> findVersion(
+            @PathVariable UUID projectId,
+            @PathVariable UUID datasetId,
+            @PathVariable int versionNumber
+    ) {
+        return ResponseEntity.ok(datasetService.findVersion(projectId, datasetId, versionNumber));
+    }
+
     @PostMapping(
             path = "/{datasetId}/versions",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
