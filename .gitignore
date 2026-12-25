@@ -57,3 +57,5 @@ ollama_data/
 /backend/data/*.mv.db
 /backend/data/*.trace.db
 /backend/data/*.lock.db
+
+/backend/data/datasets/
