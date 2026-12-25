@@ -1,0 +1,64 @@
+package com.aifactory.controller;
+
+import com.aifactory.api.rag.RagIndexResponse;
+import com.aifactory.api.rag.RagSearchRequest;
+import com.aifactory.api.rag.RagSearchResponse;
+import com.aifactory.service.rag.RagIndexService;
+import com.aifactory.service.rag.RagSearchService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.net.URI;
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/projects/{projectId}")
+public class RagController {
+
+    private final RagIndexService indexService;
+    private final RagSearchService searchService;
+
+    public RagController(RagIndexService indexService, RagSearchService searchService) {
+        this.indexService = indexService;
+        this.searchService = searchService;
+    }
+
+    @PostMapping("/datasets/{datasetId}/versions/{versionNumber}/rag-indexes")
+    public ResponseEntity<RagIndexResponse> requestIndex(
+            @PathVariable UUID projectId,
+            @PathVariable UUID datasetId,
+            @PathVariable int versionNumber
+    ) {
+        RagIndexResponse response = indexService.requestIndex(projectId, datasetId, versionNumber);
+        return ResponseEntity.accepted()
+                .location(URI.create("/api/projects/" + projectId + "/rag-indexes/" + response.id()))
+                .body(response);
+    }
+
+    @GetMapping("/rag-indexes/{indexId}")
+    public ResponseEntity<RagIndexResponse> findIndex(
+            @PathVariable UUID projectId,
+            @PathVariable UUID indexId
+    ) {
+        return ResponseEntity.ok(indexService.findOne(projectId, indexId));
+    }
+
+    @GetMapping("/datasets/{datasetId}/versions/{versionNumber}/rag-indexes")
+    public ResponseEntity<List<RagIndexResponse>> findAllForVersion(
+            @PathVariable UUID projectId,
+            @PathVariable UUID datasetId,
+            @PathVariable int versionNumber
+    ) {
+        return ResponseEntity.ok(indexService.findAllForVersion(projectId, datasetId, versionNumber));
+    }
+
+    @PostMapping("/rag-search")
+    public ResponseEntity<RagSearchResponse> search(
+            @PathVariable UUID projectId,
+            @Valid @RequestBody RagSearchRequest request
+    ) {
+        return ResponseEntity.ok(searchService.search(projectId, request));
+    }
+}
