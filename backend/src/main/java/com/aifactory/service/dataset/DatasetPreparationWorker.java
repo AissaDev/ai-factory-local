@@ -30,6 +30,7 @@ public class DatasetPreparationWorker {
     private static final long MAX_DATASET_BYTES = 50L * 1024 * 1024;
 
     private final DatasetPreparationRepository preparationRepository;
+    private final DatasetPreparationClaimService claimService;
     private final DatasetFileStorage fileStorage;
     private final DatasetPreparationCompletionService completionService;
     private final ObjectMapper objectMapper;
@@ -39,6 +40,7 @@ public class DatasetPreparationWorker {
 
     public DatasetPreparationWorker(
             DatasetPreparationRepository preparationRepository,
+            DatasetPreparationClaimService claimService,
             DatasetFileStorage fileStorage,
             DatasetPreparationCompletionService completionService,
             ObjectMapper objectMapper,
@@ -47,6 +49,7 @@ public class DatasetPreparationWorker {
             @Value("${aifactory.ai-engine.dataset-preparation-timeout-seconds:120}") long timeoutSeconds
     ) {
         this.preparationRepository = preparationRepository;
+        this.claimService = claimService;
         this.fileStorage = fileStorage;
         this.completionService = completionService;
         this.objectMapper = objectMapper;
@@ -57,13 +60,7 @@ public class DatasetPreparationWorker {
 
     @Async("datasetPreparationExecutor")
     public void execute(UUID preparationId) {
-        int claimed = preparationRepository.claimQueued(
-                preparationId,
-                DatasetPreparationStatus.QUEUED,
-                DatasetPreparationStatus.RUNNING,
-                Instant.now()
-        );
-        if (claimed != 1) {
+        if (!claimService.claim(preparationId)) {
             return;
         }
 
