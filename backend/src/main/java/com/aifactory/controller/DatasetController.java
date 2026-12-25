@@ -3,13 +3,19 @@ package com.aifactory.controller;
 import com.aifactory.api.dataset.DatasetResponse;
 import com.aifactory.api.dataset.DatasetVersionResponse;
 import com.aifactory.domain.project.DataClassification;
+import com.aifactory.infrastructure.storage.DatasetFileStorage;
 import com.aifactory.service.dataset.DatasetService;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -63,6 +69,29 @@ public class DatasetController {
             @PathVariable int versionNumber
     ) {
         return ResponseEntity.ok(datasetService.findVersion(projectId, datasetId, versionNumber));
+    }
+
+    @GetMapping("/{datasetId}/versions/{versionNumber}/content")
+    public ResponseEntity<InputStreamResource> downloadVersion(
+            @PathVariable UUID projectId,
+            @PathVariable UUID datasetId,
+            @PathVariable int versionNumber
+    ) {
+        DatasetFileStorage.DownloadedDatasetFile file = datasetService.downloadVersion(
+                projectId,
+                datasetId,
+                versionNumber
+        );
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .contentLength(file.fileSizeBytes())
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(file.originalFileName(), StandardCharsets.UTF_8)
+                        .build()
+                        .toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new InputStreamResource(file.inputStream()));
     }
 
     @PostMapping(
