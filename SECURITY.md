@@ -2,13 +2,20 @@
 
 ## Statut du projet
 
-AI Factory Local est encore un prototype expérimental. À la date de cette politique, l'authentification, les rôles/permissions et l'isolation multi-tenant ne sont pas encore complets. Les endpoints de préparation et de revue ne doivent donc pas être considérés comme une frontière de sécurité adaptée à une exposition Internet ou à des utilisateurs non fiables.
+AI Factory Local reste un prototype expérimental. Le backend fournit maintenant un profil Spring Security OIDC/JWT et une isolation des projets par propriétaire. Le profil de développement `local` est sans authentification et ne doit écouter que sur `127.0.0.1`.
 
-Jusqu'à la livraison et à la vérification de ces contrôles :
-- exécuter le projet dans un environnement local ou réseau de développement de confiance ;
-- ne pas exposer directement les ports du backend, H2, Ollama ou Qdrant à Internet ;
-- n'utiliser que des datasets synthétiques ou explicitement autorisés ;
-- ne pas stocker de secrets dans le dépôt, les logs ou le frontend.
+Avant tout usage avec des données sensibles ou des utilisateurs non fiables :
+- activer explicitement le profil `oidc` ;
+- configurer l'issuer et l'audience de l'API ;
+- vérifier le raccordement des clients et l'isolation de chaque nouveau endpoint ;
+- déployer derrière TLS et un pare-feu adapté ;
+- conserver H2, Ollama, Qdrant et les répertoires de datasets hors de tout accès public.
+
+Le frontend React ne dispose pas encore du parcours de connexion OIDC/PKCE. En profil OIDC, il doit donc être considéré comme non intégré tant que le client ne sait pas obtenir et transmettre un access token valide.
+
+Les anciens projets dont le propriétaire n'est pas renseigné restent inaccessibles via l'API OIDC jusqu'à une opération de rattachement contrôlée. Les fonctions de collaboration, invitations et rôles métier avancés ne sont pas encore livrées.
+
+Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) pour les variables de configuration et les limites détaillées.
 
 ## Signaler une vulnérabilité
 
