@@ -19,6 +19,7 @@ from rag_engine import (
     index_dataset,
     iter_chunks,
     search_dataset,
+    answer_dataset,
     service_base_url,
     split_text,
 )
@@ -27,6 +28,11 @@ from rag_engine import (
 class FakeLocalServices(BaseHTTPRequestHandler):
     points: list[dict] = []
     collection_size: int | None = None
+    chat_calls = 0
+    chat_content = json.dumps({
+        "answer": "Les données sont conservées sur le serveur local [S1].",
+        "citations": ["S1"],
+    })
 
     def log_message(self, _format: str, *args) -> None:
         # Keep test logs free of indexed document text.
@@ -77,6 +83,21 @@ class FakeLocalServices(BaseHTTPRequestHandler):
         self._json(404, {"status": "not_found"})
 
     def do_POST(self) -> None:
+        if self.path == "/api/chat":
+            FakeLocalServices.chat_calls += 1
+            payload = self._body()
+            system_message = next(
+                message["content"] for message in payload.get("messages", [])
+                if message.get("role") == "system"
+            )
+            # Verify the system prompt explicitly treats indexed content as untrusted evidence.
+            self._json(200, {
+                "model": payload["model"],
+                "message": {"role": "assistant", "content": FakeLocalServices.chat_content},
+                "done": True,
+                "systemPromptContainsUntrustedWarning": "untrusted data" in system_message,
+            })
+            return
         if self.path == "/api/embed":
             payload = self._body()
             texts = payload.get("input", [])
@@ -127,6 +148,11 @@ class RagEngineTests(unittest.TestCase):
     def setUp(self) -> None:
         FakeLocalServices.points = []
         FakeLocalServices.collection_size = None
+        FakeLocalServices.chat_calls = 0
+        FakeLocalServices.chat_content = json.dumps({
+            "answer": "Les données sont conservées sur le serveur local [S1].",
+            "citations": ["S1"],
+        })
         self.environment = patch.dict(os.environ, {
             "OLLAMA_HOST": self.base_url,
             "QDRANT_URL": self.base_url,
@@ -230,6 +256,141 @@ class RagEngineTests(unittest.TestCase):
                 limit=5,
             ))
         self.assertEqual(searched["hits"], [])
+
+    def test_answer_generates_a_citation_bound_to_a_retrieved_source(self) -> None:
+        from argparse import Namespace
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "policy.md"
+            source.write_text("Les données clients sont conservées sur le serveur local.", encoding="utf-8")
+            project_id = str(uuid.uuid4())
+            dataset_id = str(uuid.uuid4())
+            version_id = str(uuid.uuid4())
+            index_id = str(uuid.uuid4())
+
+            index_dataset(Namespace(
+                file=str(source),
+                file_name="policy.md",
+                project_id=project_id,
+                dataset_id=dataset_id,
+                dataset_version_id=version_id,
+                version_number=3,
+                sha256="c" * 64,
+                index_id=index_id,
+                embedding_model="embeddinggemma",
+                collection_name="rag_answer_test",
+            ))
+
+            result = answer_dataset(Namespace(
+                query="Où les données clients sont-elles conservées ?",
+                project_id=project_id,
+                index_ids=json.dumps([index_id]),
+                embedding_model="embeddinggemma",
+                chat_model="llama3",
+                collection_name="rag_answer_test",
+                limit=5,
+            ))
+
+        self.assertTrue(result["grounded"])
+        self.assertIn("[S1]", result["answer"])
+        self.assertEqual(len(result["citations"]), 1)
+        self.assertEqual(result["citations"][0]["id"], "S1")
+        self.assertEqual(result["citations"][0]["fileName"], "policy.md")
+        self.assertEqual(result["citations"][0]["versionNumber"], 3)
+        self.assertEqual(result["citations"][0]["datasetVersionId"], version_id)
+        self.assertEqual(FakeLocalServices.chat_calls, 1)
+
+    def test_answer_abstains_without_retrieved_sources_and_does_not_call_chat(self) -> None:
+        from argparse import Namespace
+
+        result = answer_dataset(Namespace(
+            query="Question sans document indexé",
+            project_id=str(uuid.uuid4()),
+            index_ids=json.dumps([str(uuid.uuid4())]),
+            embedding_model="embeddinggemma",
+            chat_model="llama3",
+            collection_name="rag_empty_test",
+            limit=5,
+        ))
+        self.assertFalse(result["grounded"])
+        self.assertEqual(result["citations"], [])
+        self.assertTrue(result["answer"])
+        self.assertEqual(FakeLocalServices.chat_calls, 0)
+
+    def test_answer_rejects_unknown_citation_ids(self) -> None:
+        from argparse import Namespace
+
+        FakeLocalServices.chat_content = json.dumps({
+            "answer": "Le document prouve le contraire [S99].",
+            "citations": ["S99"],
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "policy.txt"
+            source.write_text("Le serveur local stocke les documents.", encoding="utf-8")
+            project_id = str(uuid.uuid4())
+            dataset_id = str(uuid.uuid4())
+            version_id = str(uuid.uuid4())
+            index_id = str(uuid.uuid4())
+            index_dataset(Namespace(
+                file=str(source),
+                file_name="policy.txt",
+                project_id=project_id,
+                dataset_id=dataset_id,
+                dataset_version_id=version_id,
+                version_number=1,
+                sha256="d" * 64,
+                index_id=index_id,
+                embedding_model="embeddinggemma",
+                collection_name="rag_invalid_citation_test",
+            ))
+            result = answer_dataset(Namespace(
+                query="Où les documents sont-ils stockés ?",
+                project_id=project_id,
+                index_ids=json.dumps([index_id]),
+                embedding_model="embeddinggemma",
+                chat_model="llama3",
+                collection_name="rag_invalid_citation_test",
+                limit=5,
+            ))
+        self.assertFalse(result["grounded"])
+        self.assertEqual(result["citations"], [])
+        self.assertNotIn("S99", result["answer"])
+
+    def test_answer_abstains_when_model_omits_inline_citation_marker(self) -> None:
+        from argparse import Namespace
+
+        FakeLocalServices.chat_content = json.dumps({
+            "answer": "Les données restent sur le serveur local.",
+            "citations": ["S1"],
+        })
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "policy.txt"
+            source.write_text("Les données restent sur le serveur local.", encoding="utf-8")
+            project_id = str(uuid.uuid4())
+            index_id = str(uuid.uuid4())
+            index_dataset(Namespace(
+                file=str(source),
+                file_name="policy.txt",
+                project_id=project_id,
+                dataset_id=str(uuid.uuid4()),
+                dataset_version_id=str(uuid.uuid4()),
+                version_number=1,
+                sha256="e" * 64,
+                index_id=index_id,
+                embedding_model="embeddinggemma",
+                collection_name="rag_missing_marker_test",
+            ))
+            result = answer_dataset(Namespace(
+                query="Où restent les données ?",
+                project_id=project_id,
+                index_ids=json.dumps([index_id]),
+                embedding_model="embeddinggemma",
+                chat_model="llama3",
+                collection_name="rag_missing_marker_test",
+                limit=5,
+            ))
+        self.assertFalse(result["grounded"])
+        self.assertEqual(result["citations"], [])
 
     def test_remote_endpoints_are_rejected_by_default(self) -> None:
         with self.assertRaises(RagEngineError):
