@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useAppAuth } from './auth/AuthProvider.jsx';
+import { apiFetch } from './api/client.js';
 import { Activity, Database, Cpu, Terminal, Shield, Send, Play, CheckCircle2, FileText, Lock } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 
 export default function App() {
+  const auth = useAppAuth();
   const [jobs, setJobs] = useState([]);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [chatMessage, setChatMessage] = useState('');
@@ -15,36 +18,52 @@ export default function App() {
   const [maskedText, setMaskedText] = useState("");
   const [isMasking, setIsMasking] = useState(false);
 
-  const fetchJobs = () => {
-    fetch('http://localhost:8080/api/training/jobs')
-      .then(res => res.json())
-      .then(data => setJobs(data))
-      .catch(err => console.error("Erreur Backend Spring Boot:", err));
-  };
+  const fetchJobs = useCallback(async () => {
+    if (auth.oidcEnabled && !auth.isAuthenticated) return;
+    try {
+      const response = await apiFetch(
+        '/api/training/jobs',
+        { headers: { Accept: 'application/json' } },
+        auth.accessToken,
+      );
+      if (!response.ok) {
+        throw new Error(`API jobs: HTTP ${response.status}`);
+      }
+      setJobs(await response.json());
+    } catch (error) {
+      console.error("Erreur Backend Spring Boot:", error);
+    }
+  }, [auth.accessToken, auth.isAuthenticated, auth.oidcEnabled]);
 
   useEffect(() => {
+    if (auth.oidcEnabled && !auth.isAuthenticated) return undefined;
     fetchJobs();
-    const interval = setInterval(fetchJobs, 2000);
+    const interval = setInterval(fetchJobs, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [auth.isAuthenticated, auth.oidcEnabled, fetchJobs]);
 
-  const handleStartTraining = (jobName) => {
-    fetch('http://localhost:8080/api/training/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: jobName || 'Model_Custom_Local',
-        baseModel: 'Llama-3-8B',
-        datasetPath: '/data/local_dataset.json',
-        totalEpochs: 20
-      })
-    })
-    .then(res => res.json())
-    .then(data => {
+  const handleStartTraining = async (jobName) => {
+    try {
+      const response = await apiFetch('/api/training/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: jobName || 'Model_Custom_Local',
+          baseModel: 'Llama-3-8B',
+          datasetPath: '/data/local_dataset.json',
+          totalEpochs: 20
+        })
+      }, auth.accessToken);
+      if (!response.ok) {
+        throw new Error(`API training: HTTP ${response.status}`);
+      }
+      const data = await response.json();
       fetchJobs();
-      setChatLogs(prev => [...prev, { sender: 'ai', text: `Job '${data.name}' lancé avec succès ! Suivi en direct dans le Dashboard.` }]);
-    })
-    .catch(err => console.error("Erreur lancement job:", err));
+      setChatLogs(prev => [...prev, { sender: 'ai', text: `Job '${data.name}' lancé. Suivi dans le Dashboard.` }]);
+    } catch (error) {
+      console.error("Erreur lancement job:", error);
+      setChatLogs(prev => [...prev, { sender: 'ai', text: "Le lancement du job a échoué. Vérifiez l'API et les droits du compte." }]);
+    }
   };
 
   const handleMaskRgpd = () => {
@@ -84,6 +103,44 @@ export default function App() {
     { epoch: 20, loss: 0.035, accuracy: 97 }
   ];
 
+  if (auth.oidcEnabled && (auth.isLoading || auth.activeNavigator)) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
+        <p className="text-sm text-slate-300">Vérification de la session sécurisée...</p>
+      </main>
+    );
+  }
+
+  if (auth.oidcEnabled && !auth.isAuthenticated) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <section className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
+          <Cpu className="w-12 h-12 text-indigo-400 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-white mb-2">AI Factory Local</h1>
+          <p className="text-sm text-slate-400 mb-6">
+            Connectez-vous avec votre fournisseur d'identité pour accéder à vos projets.
+          </p>
+          {auth.error && (
+            <p role="alert" className="text-sm text-rose-300 mb-4">
+              Échec de l'authentification : {auth.error.message}
+            </p>
+          )}
+          <button
+            onClick={() => auth.signIn()}
+            className="w-full bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-xl font-medium"
+          >
+            Se connecter
+          </button>
+          <p className="text-xs text-slate-500 mt-5">
+            Les jetons sont conservés dans le stockage de session du navigateur. Le backend contrôle les droits d'accès.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  const accountLabel = auth.profile?.name || auth.profile?.email || auth.profile?.sub || 'Compte local';
+
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 font-sans">
       {/* Sidebar */}
@@ -93,7 +150,9 @@ export default function App() {
             <Cpu className="w-8 h-8 text-indigo-400" />
             <div>
               <h1 className="text-lg font-bold tracking-wider text-white">AI FACTORY</h1>
-              <p className="text-xs text-indigo-400 font-medium">Local Secure Mode</p>
+              <p className="text-xs text-indigo-400 font-medium">
+                {auth.oidcEnabled ? 'OIDC Secure Mode' : 'Local Development Mode'}
+              </p>
             </div>
           </div>
           <nav className="space-y-2">
@@ -112,7 +171,7 @@ export default function App() {
           </nav>
         </div>
         <div className="text-xs text-slate-500 text-center border-t border-slate-800 pt-4">
-          AI Factory v1.0 • 100% Offline
+          {auth.oidcEnabled ? 'AI Factory • Accès protégé OIDC' : 'AI Factory • Développement local uniquement'}
         </div>
       </aside>
 
@@ -124,9 +183,20 @@ export default function App() {
             <p className="text-sm text-slate-400">Gestion et orchestration locale des modèles et données</p>
           </div>
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Ollama & Qdrant Connectés
+              <span className="flex items-center gap-2 px-3 py-1.5 bg-slate-800 text-slate-300 border border-slate-700 rounded-full text-xs font-medium">
+              <span className="w-2 h-2 rounded-full bg-slate-400"></span> Services locaux — statut non vérifié
             </span>
+            {auth.oidcEnabled && (
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="max-w-40 truncate">{accountLabel}</span>
+                <button
+                  onClick={() => auth.signOut()}
+                  className="px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800"
+                >
+                  Déconnexion
+                </button>
+              </div>
+            )}
             <button onClick={() => handleStartTraining('Quick_Model')} className="bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition shadow-lg shadow-indigo-600/20">
               <Play className="w-4 h-4" /> Lancer un Entraînement
             </button>
@@ -228,7 +298,7 @@ export default function App() {
                 <h3 className="text-lg font-semibold mb-2 text-white flex items-center gap-2">
                   <Lock className="w-5 h-5 text-indigo-400" /> Données Brutes (Input PII)
                 </h3>
-                <p className="text-sm text-slate-400 mb-4">Saisissez ou collez du texte contenant des données personnelles sensibles à masquer avant l'entraînement.</p>
+                <p className="text-sm text-slate-400 mb-4">Saisie de démonstration. Cette simulation navigateur ne traite pas de fichier client et ne remplace pas le pipeline Python.</p>
                 <textarea 
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
@@ -241,7 +311,7 @@ export default function App() {
                 disabled={isMasking}
                 className="mt-4 w-full bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-medium flex items-center justify-center gap-2 transition"
               >
-                {isMasking ? "Anonymisation en cours..." : "Lancer le Masquage RGPD Local"}
+                {isMasking ? "Simulation en cours..." : "Simuler un masquage (démo)"}
               </button>
             </div>
 
@@ -250,13 +320,13 @@ export default function App() {
                 <h3 className="text-lg font-semibold mb-2 text-white flex items-center gap-2">
                   <Shield className="w-5 h-5 text-emerald-400" /> Texte Anonymisé (Résultat RGPD)
                 </h3>
-                <p className="text-sm text-slate-400 mb-4">Les PII (Noms, Emails, Téléphones) sont automatiquement charriés et masqués.</p>
+                <p className="text-sm text-slate-400 mb-4">Exemple illustratif uniquement ; la redaction réelle des datasets passe par le backend et exige une revue humaine.</p>
                 <div className="w-full bg-slate-800/80 border border-slate-700 rounded-xl p-4 text-emerald-300 font-mono text-sm min-h-[148px] whitespace-pre-wrap">
                   {maskedText || "En attente de traitement..."}
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Moteur Python local 100% conforme RGPD actif.
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Démo navigateur uniquement — ne constitue pas une anonymisation RGPD.
               </div>
             </div>
           </div>
