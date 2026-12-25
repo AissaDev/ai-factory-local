@@ -1,61 +1,60 @@
-# Default ignored files
-/shelf/
-/.idea/workspace.xml
-# Editor-based HTTP Client requests
-/httpRequests/
-# Ignored default folder with query files
-/queries/
-# Datasource local storage ignored files
-/dataSources/
-/dataSources.local.xml
-.idea/
-
-# ==========================================
-# GLOBAUX / SYSTÈMES
-# ==========================================
+# Operating systems
 .DS_Store
 Thumbs.db
-*.log
-.env
-.env.local
+Desktop.ini
 
-# ==========================================
-# FRONTEND (React / Vite / Node.js)
-# ==========================================
-node_modules/
-ai-factory-local/frontend/dist/
-ai-factory-local/frontend/.vite/
-ai-factory-local/frontend/.DS_Store
-
-# ==========================================
-# BACKEND (Spring Boot / Java / Maven)
-# ==========================================
-target/
-.mvn/
+# IDEs and editor state
+.idea/
+.vscode/
 *.iml
 .settings/
 .classpath
 .project
+/shelf/
+/httpRequests/
+/queries/
+/dataSources/
+/dataSources.local.xml
 
-# ==========================================
-# MOTEUR AI / PYTHON
-# ==========================================
-ai-factory-local/ai-engine/__pycache__/
-ai-factory-local/ai-engine/venv/
-ai-factory-local/ai-engine/.venv/
-*.bin
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Frontend dependencies and build output
+**/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Java / Maven build output
+**/target/
+*.log
+
+# Python environments and cache
+**/__pycache__/
+**/.venv/
+**/venv/
+*.py[cod]
+.pytest_cache/
+
+# Local databases and customer datasets
+/backend/data/
+/data/datasets/
+
+# Local model weights, checkpoints and generated artifacts
 *.safetensors
-*.csv
+*.gguf
+*.onnx
+*.pt
+*.pth
+*.bin
+ai-engine/outputs/
+ai-engine/artifacts/
 
-# ==========================================
-# DOCKER & INFRASTRUCTURE LOCALE
-# ==========================================
-qdrant_storage/
+# Local infrastructure persistence
 ollama_data/
-
-# Local H2 database files
-/backend/data/*.mv.db
-/backend/data/*.trace.db
-/backend/data/*.lock.db
-
-/backend/data/datasets/
+qdrant_storage/

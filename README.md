@@ -1,5 +1,7 @@
 # AI Factory Local
 
+[![CI](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml/badge.svg?branch=feature%2Fai-factory-local-v1)](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+
 **AI Factory Local** est une plateforme local-first destinée à produire des modèles et assistants IA personnalisés à partir des datasets, documents et modèles existants de ses clients.
 
 L'utilisateur peut piloter la production en langage naturel. Des IA enseignantes (GPT, Claude, Gemini ou modèles locaux) peuvent aider à analyser les besoins, préparer des exemples et évaluer les résultats. Le fine-tuning, l'indexation RAG et l'inférence du modèle cible sont exécutés dans l'environnement local lorsque les capacités matérielles et les licences le permettent.
@@ -119,4 +121,12 @@ Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut 
 
 ## Licence
 
-Projet à usage propriétaire interne ; les conditions de distribution commerciale et les licences des modèles/datasets utilisés devront être vérifiées avant toute livraison.
+Le code source original et la documentation de ce dépôt sont distribués sous **Apache License 2.0**. Consultez [LICENSE](LICENSE) et [NOTICE](NOTICE).
+
+Cette licence ne s'étend pas automatiquement aux dépendances tierces, images de conteneurs, services externes, poids de modèles, datasets, corpus documentaires ou contenus fournis par les utilisateurs. Ces éléments conservent leurs licences, conditions d'utilisation, droits et restrictions respectifs. Vérifiez la licence de chaque modèle et dataset avant téléchargement, entraînement, redistribution ou déploiement.
+
+## Statut de sécurité et limites de déploiement
+
+AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. L'authentification, les rôles/permissions et l'isolation multi-tenant restent des prérequis. Jusqu'à leur livraison et vérification, exécutez le projet dans un environnement local ou de développement de confiance, n'exposez pas ses services directement à Internet et n'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
+
+Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabilités et [CONTRIBUTING.md](CONTRIBUTING.md) pour les règles de contribution.
