@@ -109,7 +109,7 @@ La classification effective d'une production ne peut pas être inférieure à ce
 - Pas de téléchargement, de vérification de disponibilité ou de test d'inférence des modèles.
 - Pas encore d'appel aux IA enseignantes, de fine-tuning, de RAG ou de déploiement.
 - Pas encore d'authentification, d'autorisations utilisateur ou d'isolation multi-tenant : ce prototype reste à usage local contrôlé et ne doit pas être exposé directement à des clients.
-- La création concurrente de plusieurs versions d'un même dataset doit être sérialisée/renforcée avant une utilisation multi-utilisateur à grande échelle.
+- La création concurrente de versions est protégée par un verrouillage pessimiste du dataset pendant l'allocation du numéro et une contrainte unique (dataset_id, version_number). Une stratégie de reprise automatique en cas de contention pourra être ajoutée si la charge le nécessite.
 
 ## Tests attendus
 
