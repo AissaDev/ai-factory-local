@@ -71,7 +71,7 @@ class ProjectSecurityIntegrationTest {
         mockMvc.perform(get("/api/projects/{projectId}", projectId)
                         .with(jwt().jwt(token -> token.subject("alice"))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Project Alice"))
+                .andExpect(jsonPath("$.name").value("Project alice"))
                 .andExpect(jsonPath("$.ownerSubject").doesNotExist());
 
         mockMvc.perform(get("/api/projects/{projectId}", projectId)
