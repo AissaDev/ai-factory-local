@@ -72,10 +72,10 @@ public class DatasetPreparationService {
         }
 
         if (sourceVersion.getKind() == DatasetVersionKind.PREPARED
-                && sourceVersion.getReviewStatus() == DatasetReviewStatus.REJECTED) {
+                && sourceVersion.getReviewStatus() != DatasetReviewStatus.APPROVED) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Une version préparée rejetée ne peut pas servir de nouvelle source."
+                    "Une version préparée doit être approuvée avant de servir de nouvelle source."
             );
         }
 
