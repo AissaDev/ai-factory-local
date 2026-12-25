@@ -75,9 +75,7 @@ public class DatasetFileStorage {
                 );
             }
 
-            String contentType = file.getContentType() == null || file.getContentType().isBlank()
-                    ? SUPPORTED_EXTENSIONS.get(extension)
-                    : file.getContentType();
+            String contentType = SUPPORTED_EXTENSIONS.get(extension);
 
             return new StoredDatasetFile(
                     originalFileName,
@@ -191,6 +189,27 @@ public class DatasetFileStorage {
         return target;
     }
 
+
+    public DownloadedDatasetFile openForRead(String storageKey, String originalFileName) {
+        Path file = resolveForRead(storageKey);
+        String safeName = safeFileName(originalFileName);
+        String contentType = SUPPORTED_EXTENSIONS.get(extensionOf(safeName));
+        try {
+            return new DownloadedDatasetFile(
+                    safeName,
+                    contentType,
+                    Files.size(file),
+                    Files.newInputStream(file)
+            );
+        } catch (IOException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Le fichier du dataset n'est pas disponible dans le stockage local.",
+                    exception
+            );
+        }
+    }
+
     public void delete(String storageKey) {
         try {
             Files.deleteIfExists(resolveStorageKey(storageKey));
@@ -249,6 +268,14 @@ public class DatasetFileStorage {
             throw new IllegalArgumentException("Invalid dataset storage key.");
         }
         return resolved;
+    }
+
+    public record DownloadedDatasetFile(
+            String originalFileName,
+            String contentType,
+            long fileSizeBytes,
+            InputStream inputStream
+    ) {
     }
 
     public record StoredDatasetFile(
