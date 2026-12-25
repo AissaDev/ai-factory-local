@@ -982,7 +982,7 @@ export default function DatasetStudio({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h5 className="font-semibold text-white">Réponse basée sur les documents</h5>
                       <span className={`rounded-full px-2.5 py-1 text-xs ${ragAnswer.grounded ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
-                        {ragAnswer.grounded ? 'Sources vérifiées' : 'Information insuffisante'}
+                        {ragAnswer.grounded ? 'Citations reliées' : 'Information insuffisante'}
                       </span>
                     </div>
                     <p className="whitespace-pre-wrap text-sm leading-7 text-slate-100">{ragAnswer.answer}</p>
