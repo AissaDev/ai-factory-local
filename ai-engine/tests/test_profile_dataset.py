@@ -46,6 +46,12 @@ class DatasetProfileTests(unittest.TestCase):
         self.assertEqual(profile["details"]["recordCount"], 2)
         self.assertEqual(profile["details"]["columnCount"], 2)
 
+    def test_detects_pii_in_json_arrays_of_strings(self):
+        path = self.write("contacts.json", '["alice@example.com", "0612345678"]')
+        profile = profile_dataset(path)
+        self.assertEqual(profile["piiDetection"]["emailOccurrences"], 1)
+        self.assertEqual(profile["piiDetection"]["frenchPhoneOccurrences"], 1)
+
     def test_profiles_jsonl_and_ignores_blank_lines(self):
         path = self.write("faq.jsonl", '{"question":"Q1"}\n\n{"question":"Q2"}\n')
         profile = profile_dataset(path)
