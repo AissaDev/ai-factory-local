@@ -14,8 +14,8 @@ public interface DatasetAnalysisRepository extends JpaRepository<DatasetAnalysis
 
     Optional<DatasetAnalysis> findByIdAndDatasetVersion_Dataset_Project_Id(UUID id, UUID projectId);
 
-    @Query("select analysis from DatasetAnalysis analysis join fetch analysis.datasetVersion where analysis.id = :id")
-    Optional<DatasetAnalysis> findWithDatasetVersionById(@Param("id") UUID id);
+    @Query("select version.storageKey from DatasetAnalysis analysis join analysis.datasetVersion version where analysis.id = :id")
+    Optional<String> findStorageKeyByAnalysisId(@Param("id") UUID id);
 
     List<DatasetAnalysis> findAllByDatasetVersion_IdOrderByCreatedAtDesc(UUID datasetVersionId);
 
