@@ -1,0 +1,98 @@
+package com.aifactory.service.rag;
+
+import com.aifactory.api.rag.RagIndexResponse;
+import com.aifactory.domain.dataset.DatasetReviewStatus;
+import com.aifactory.domain.dataset.DatasetVersion;
+import com.aifactory.domain.dataset.DatasetVersionKind;
+import com.aifactory.domain.rag.RagIndex;
+import com.aifactory.repository.dataset.DatasetRepository;
+import com.aifactory.repository.dataset.DatasetVersionRepository;
+import com.aifactory.repository.project.AIProjectRepository;
+import com.aifactory.repository.rag.RagIndexRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+@Transactional
+public class RagIndexService {
+
+    private final AIProjectRepository projectRepository;
+    private final DatasetRepository datasetRepository;
+    private final DatasetVersionRepository versionRepository;
+    private final RagIndexRepository indexRepository;
+    private final RagIndexWorker worker;
+    private final String embeddingModel;
+
+    public RagIndexService(
+            AIProjectRepository projectRepository,
+            DatasetRepository datasetRepository,
+            DatasetVersionRepository versionRepository,
+            RagIndexRepository indexRepository,
+            RagIndexWorker worker,
+            @Value("${aifactory.rag.embedding-model:embeddinggemma}") String embeddingModel
+    ) {
+        this.projectRepository = projectRepository;
+        this.datasetRepository = datasetRepository;
+        this.versionRepository = versionRepository;
+        this.indexRepository = indexRepository;
+        this.worker = worker;
+        this.embeddingModel = embeddingModel;
+    }
+
+    public RagIndexResponse requestIndex(UUID projectId, UUID datasetId, int versionNumber) {
+        var project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Projet introuvable."));
+        datasetRepository.findByIdAndProject_Id(datasetId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dataset introuvable pour ce projet."));
+
+        DatasetVersion version = versionRepository.findByDataset_IdAndVersionNumber(datasetId, versionNumber)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version de dataset introuvable."));
+
+        if (version.getKind() == DatasetVersionKind.PREPARED
+                && version.getReviewStatus() != DatasetReviewStatus.APPROVED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Une version préparée doit être approuvée manuellement avant son indexation RAG."
+            );
+        }
+
+        String collectionName = RagCollectionNames.forProject(projectId, embeddingModel);
+        RagIndex saved = indexRepository.save(RagIndex.queued(project, version, embeddingModel, collectionName));
+        try {
+            worker.execute(saved.getId());
+        } catch (TaskRejectedException exception) {
+            saved.markFailed("La file locale d'indexation RAG est saturée. Réessayez plus tard.");
+            saved = indexRepository.save(saved);
+        }
+        return RagIndexResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public RagIndexResponse findOne(UUID projectId, UUID indexId) {
+        return indexRepository.findByIdAndProject_Id(indexId, projectId)
+                .map(RagIndexResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Index RAG introuvable pour ce projet."
+                ));
+    }
+
+    @Transactional(readOnly = true)
+    public List<RagIndexResponse> findAllForVersion(UUID projectId, UUID datasetId, int versionNumber) {
+        datasetRepository.findByIdAndProject_Id(datasetId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Dataset introuvable pour ce projet."));
+        DatasetVersion version = versionRepository.findByDataset_IdAndVersionNumber(datasetId, versionNumber)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version de dataset introuvable."));
+        return indexRepository.findAllByDatasetVersion_IdOrderByCreatedAtDesc(version.getId())
+                .stream()
+                .map(RagIndexResponse::from)
+                .toList();
+    }
+}
