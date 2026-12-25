@@ -96,7 +96,8 @@ export default function DatasetStudio({
   );
   const latestVersion = selectedDataset?.latestVersion || null;
   const selectedVersion = versions.find(
-    (version) => version.versionNumber === selectedVersionNumber,
+    (version) => version.datasetId === selectedDatasetId
+      && version.versionNumber === selectedVersionNumber,
   ) || latestVersion;
   const selectedExtension = selectedVersion?.originalFileName?.split('.').pop()?.toLowerCase() || '';
   const canRedact = Boolean(
@@ -142,6 +143,7 @@ export default function DatasetStudio({
       return;
     }
     setVersionsLoading(true);
+    setDatasetsError('');
     try {
       const response = await apiFetch(
         `/api/projects/${selectedProjectId}/datasets/${selectedDatasetId}/versions`,
@@ -585,6 +587,7 @@ export default function DatasetStudio({
                         <ResultMetric label="Format" value={profile.format || '—'} />
                         <ResultMetric label="Enregistrements" value={profileDetails.recordCount ?? profileDetails.lineCount ?? '—'} />
                         <ResultMetric label="Colonnes" value={profileDetails.columnCount ?? '—'} />
+                        <ResultMetric label="Pages / lignes" value={profileDetails.pageCount ?? profileDetails.lineCount ?? '—'} />
                         <ResultMetric label="E-mails détectés" value={piiDetection.emailOccurrences ?? 0} />
                         <ResultMetric label="Téléphones détectés" value={piiDetection.frenchPhoneOccurrences ?? 0} />
                       </div>
