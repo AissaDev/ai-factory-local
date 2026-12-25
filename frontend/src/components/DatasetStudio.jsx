@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Database, Download, FileText, RefreshCw, Shield, Upload } from 'lucide-react';
 import { apiFetch } from '../api/client.js';
 
@@ -61,6 +61,8 @@ export default function DatasetStudio({
   onSelectProject,
   accessToken,
 }) {
+  const datasetsRequestRef = useRef(0);
+  const versionsRequestRef = useRef(0);
   const [datasets, setDatasets] = useState([]);
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [datasetsError, setDatasetsError] = useState('');
@@ -109,6 +111,7 @@ export default function DatasetStudio({
   const redactionSummary = parseJson(preparation?.summaryJson);
 
   const loadDatasets = useCallback(async () => {
+    const requestId = ++datasetsRequestRef.current;
     if (!selectedProjectId) {
       setDatasets([]);
       setSelectedDatasetId('');
@@ -125,21 +128,30 @@ export default function DatasetStudio({
       );
       if (!response.ok) throw new Error(await readErrorMessage(response));
       const result = await response.json();
+      if (requestId !== datasetsRequestRef.current) return;
       const list = Array.isArray(result) ? result : [];
       setDatasets(list);
       setSelectedDatasetId((current) =>
         list.some((dataset) => dataset.id === current) ? current : (list[0]?.id || ''),
       );
     } catch (error) {
-      setDatasetsError(error.message || 'Impossible de charger les datasets.');
+      if (requestId === datasetsRequestRef.current) {
+        setDatasetsError(error.message || 'Impossible de charger les datasets.');
+      }
     } finally {
-      setDatasetsLoading(false);
+      if (requestId === datasetsRequestRef.current) setDatasetsLoading(false);
     }
   }, [accessToken, selectedProjectId]);
 
   const loadVersions = useCallback(async () => {
-    if (!selectedProjectId || !selectedDatasetId) {
+    const requestId = ++versionsRequestRef.current;
+    const datasetBelongsToProject = datasets.some(
+      (dataset) => dataset.id === selectedDatasetId && dataset.projectId === selectedProjectId,
+    );
+    if (!selectedProjectId || !selectedDatasetId || !datasetBelongsToProject) {
       setVersions([]);
+      setSelectedVersionNumber(null);
+      setVersionsLoading(false);
       return;
     }
     setVersionsLoading(true);
@@ -152,15 +164,18 @@ export default function DatasetStudio({
       );
       if (!response.ok) throw new Error(await readErrorMessage(response));
       const result = await response.json();
+      if (requestId !== versionsRequestRef.current) return;
       const list = Array.isArray(result) ? result : [];
       setVersions(list);
       setSelectedVersionNumber(list[0]?.versionNumber ?? null);
     } catch (error) {
-      setDatasetsError(error.message || 'Impossible de charger les versions du dataset.');
+      if (requestId === versionsRequestRef.current) {
+        setDatasetsError(error.message || 'Impossible de charger les versions du dataset.');
+      }
     } finally {
-      setVersionsLoading(false);
+      if (requestId === versionsRequestRef.current) setVersionsLoading(false);
     }
-  }, [accessToken, selectedDatasetId, selectedProjectId]);
+  }, [accessToken, datasets, selectedDatasetId, selectedProjectId]);
 
   useEffect(() => {
     setAnalysis(null);
