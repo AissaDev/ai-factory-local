@@ -26,6 +26,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Registre des datasets et modèles v0.1](docs/DATASET_AND_MODEL_REGISTRY_v0.1.md)
 - [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
 - [Redaction ciblée et revue humaine v0.1](docs/DATASET_REDACTION_REVIEW_v0.1.md)
+- [Sécurité OIDC et isolation des projets](docs/SECURITY_OIDC.md)
 
 ## Architecture actuelle du monorepo
 
@@ -127,6 +128,6 @@ Cette licence ne s'étend pas automatiquement aux dépendances tierces, images d
 
 ## Statut de sécurité et limites de déploiement
 
-AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. L'authentification, les rôles/permissions et l'isolation multi-tenant restent des prérequis. Jusqu'à leur livraison et vérification, exécutez le projet dans un environnement local ou de développement de confiance, n'exposez pas ses services directement à Internet et n'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
+AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend ne possède pas encore le parcours de connexion OIDC/PKCE. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
 
 Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabilités et [CONTRIBUTING.md](CONTRIBUTING.md) pour les règles de contribution.
