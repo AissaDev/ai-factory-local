@@ -185,6 +185,39 @@ class ProductionRunApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+
+    @Test
+    void shouldRejectLowerDataClassificationThanProjectDefault() throws Exception {
+        MvcResult projectResult = mockMvc.perform(post("/api/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Projet confidentiel",
+                                  "defaultTeacherDataPolicy": "LOCAL_ONLY",
+                                  "defaultDataClassification": "CONFIDENTIAL"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String projectId = objectMapper.readTree(projectResult.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Tentative de déclassement",
+                                  "objective": "Tester le contrôle de classification",
+                                  "requestedStrategy": "AUTO",
+                                  "datasetVersionId": "%s",
+                                  "dataClassification": "PUBLIC",
+                                  "teacherDataPolicy": "LOCAL_ONLY"
+                                }
+                                """.formatted(UUID.randomUUID())))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test
     void shouldReturnNotFoundForUnknownProject() throws Exception {
         mockMvc.perform(post(
