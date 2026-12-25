@@ -30,6 +30,9 @@ public class AIProject {
     @Column(length = 2_000)
     private String description;
 
+    @Column(name = "owner_subject", length = 255)
+    private String ownerSubject;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "default_teacher_data_policy", nullable = false, length = 32)
     private TeacherDataPolicy defaultTeacherDataPolicy;
@@ -52,12 +55,14 @@ public class AIProject {
             String name,
             String description,
             TeacherDataPolicy defaultTeacherDataPolicy,
-            DataClassification defaultDataClassification
+            DataClassification defaultDataClassification,
+            String ownerSubject
     ) {
         this.name = name;
         this.description = description;
         this.defaultTeacherDataPolicy = defaultTeacherDataPolicy;
         this.defaultDataClassification = defaultDataClassification;
+        this.ownerSubject = ownerSubject;
     }
 
     public static AIProject create(
@@ -66,7 +71,23 @@ public class AIProject {
             TeacherDataPolicy defaultTeacherDataPolicy,
             DataClassification defaultDataClassification
     ) {
-        return new AIProject(name, description, defaultTeacherDataPolicy, defaultDataClassification);
+        return create(name, description, defaultTeacherDataPolicy, defaultDataClassification, null);
+    }
+
+    public static AIProject create(
+            String name,
+            String description,
+            TeacherDataPolicy defaultTeacherDataPolicy,
+            DataClassification defaultDataClassification,
+            String ownerSubject
+    ) {
+        return new AIProject(
+                name,
+                description,
+                defaultTeacherDataPolicy,
+                defaultDataClassification,
+                ownerSubject
+        );
     }
 
     @PrePersist
