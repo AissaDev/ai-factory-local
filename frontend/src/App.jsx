@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppAuth } from './auth/AuthProvider.jsx';
 import { apiFetch } from './api/client.js';
+import DatasetStudio from './components/DatasetStudio.jsx';
 
 async function readErrorMessage(response) {
   const payload = await response.json().catch(() => null);
@@ -24,6 +25,7 @@ export default function App() {
   const auth = useAppAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [projects, setProjects] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectsError, setProjectsError] = useState('');
   const [projectName, setProjectName] = useState('');
@@ -68,6 +70,16 @@ export default function App() {
     fetchProjects();
     return undefined;
   }, [auth.isAuthenticated, auth.oidcEnabled, fetchProjects]);
+
+  useEffect(() => {
+    if (projects.length === 0) {
+      setSelectedProjectId('');
+      return;
+    }
+    if (!projects.some((project) => project.id === selectedProjectId)) {
+      setSelectedProjectId(projects[0].id);
+    }
+  }, [projects, selectedProjectId]);
 
   const handleCreateProject = async (event) => {
     event.preventDefault();
@@ -284,13 +296,24 @@ export default function App() {
                       <p className="text-sm text-slate-400 mt-1">
                         {project.description || 'Aucune description'}
                       </p>
-                      <div className="flex flex-wrap gap-2 mt-4">
-                        <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 text-xs">
-                          {project.defaultTeacherDataPolicy}
-                        </span>
-                        <span className="px-2 py-1 rounded-full bg-slate-700 text-slate-300 text-xs">
-                          {project.defaultDataClassification}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mt-4">
+                        <div className="flex flex-wrap gap-2">
+                          <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 text-xs">
+                            {project.defaultTeacherDataPolicy}
+                          </span>
+                          <span className="px-2 py-1 rounded-full bg-slate-700 text-slate-300 text-xs">
+                            {project.defaultDataClassification}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setSelectedProjectId(project.id);
+                            setActiveTab('datasets');
+                          }}
+                          className="rounded-lg border border-indigo-500/40 px-3 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/10"
+                        >
+                          Ouvrir les datasets
+                        </button>
                       </div>
                     </article>
                   ))}
@@ -344,21 +367,12 @@ export default function App() {
         )}
 
         {activeTab === 'datasets' && (
-          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-              <Database className="w-5 h-5 text-indigo-400" /> Catalogue de datasets
-            </h3>
-            <p className="text-sm text-slate-400 mt-2">
-              Le backend expose déjà l'import, les versions, le profilage et la préparation des datasets par projet.
-              Le raccordement de ces parcours à cette vue et l'indexation RAG Qdrant restent à intégrer.
-            </p>
-            <div className="mt-5 rounded-xl border border-slate-700 bg-slate-800/50 p-4 flex gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-              <p className="text-sm text-slate-300">
-                Aucune collection Qdrant n'est affichée comme indexée : l'interface ne vérifie pas encore leur contenu réel.
-              </p>
-            </div>
-          </section>
+          <DatasetStudio
+            projects={projects}
+            selectedProjectId={selectedProjectId}
+            onSelectProject={setSelectedProjectId}
+            accessToken={auth.accessToken}
+          />
         )}
 
         {activeTab === 'rgpd' && (
