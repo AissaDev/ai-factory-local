@@ -13,5 +13,7 @@ public interface DatasetVersionRepository extends JpaRepository<DatasetVersion, 
 
     Optional<DatasetVersion> findTopByDataset_IdOrderByVersionNumberDesc(UUID datasetId);
 
+    Optional<DatasetVersion> findByDataset_IdAndVersionNumber(UUID datasetId, int versionNumber);
+
     Optional<DatasetVersion> findByIdAndDataset_Project_Id(UUID id, UUID projectId);
 }
