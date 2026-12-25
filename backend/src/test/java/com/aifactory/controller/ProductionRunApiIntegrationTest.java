@@ -1,5 +1,6 @@
 package com.aifactory.controller;
 
+import com.aifactory.repository.dataset.DatasetAnalysisRepository;
 import com.aifactory.repository.dataset.DatasetRepository;
 import com.aifactory.repository.dataset.DatasetVersionRepository;
 import com.aifactory.repository.model.BaseModelReferenceRepository;
@@ -39,7 +40,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.jpa.hibernate.ddl-auto=create-drop",
         "spring.jpa.open-in-view=false",
         "spring.h2.console.enabled=false",
-        "aifactory.storage.datasets-path=target/test-datasets"
+        "aifactory.storage.datasets-path=target/test-datasets",
+        "aifactory.ai-engine.python-executable=python",
+        "aifactory.ai-engine.scripts-path=../ai-engine/scripts",
+        "aifactory.ai-engine.dataset-profile-timeout-seconds=30"
 })
 class ProductionRunApiIntegrationTest {
 
@@ -59,6 +63,9 @@ class ProductionRunApiIntegrationTest {
     private DatasetRepository datasetRepository;
 
     @Autowired
+    private DatasetAnalysisRepository datasetAnalysisRepository;
+
+    @Autowired
     private DatasetVersionRepository datasetVersionRepository;
 
     @Autowired
@@ -66,6 +73,7 @@ class ProductionRunApiIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
+        datasetAnalysisRepository.deleteAll();
         productionRunRepository.deleteAll();
         baseModelRepository.deleteAll();
         datasetVersionRepository.deleteAll();
@@ -94,6 +102,64 @@ class ProductionRunApiIntegrationTest {
         mockMvc.perform(get("/api/projects/{projectId}", projectId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Assurance Prévoyance"));
+    }
+
+
+    @Test
+    void shouldProfileDatasetAsynchronouslyAndPersistPrivacySafeResult() throws Exception {
+        String projectId = createProject();
+        MvcResult created = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile(
+                                "customers.csv",
+                                "email,phone,age\nalice@example.com,0612345678,32\nbob@example.com,,41\n"
+                        ))
+                        .param("name", "Clients à profiler"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode dataset = objectMapper.readTree(created.getResponse().getContentAsString());
+        String datasetId = dataset.get("id").asText();
+        int versionNumber = dataset.get("latestVersion").get("versionNumber").asInt();
+
+        MvcResult queued = mockMvc.perform(post(
+                                "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/profile",
+                                projectId,
+                                datasetId,
+                                versionNumber
+                        ))
+                .andExpect(status().isAccepted())
+                .andReturn();
+
+        String analysisId = objectMapper.readTree(queued.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+
+        JsonNode completed = null;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            MvcResult poll = mockMvc.perform(get(
+                            "/api/projects/{projectId}/dataset-analyses/{analysisId}",
+                            projectId,
+                            analysisId
+                    ))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            completed = objectMapper.readTree(poll.getResponse().getContentAsString());
+            String status = completed.get("status").asText();
+            if ("SUCCEEDED".equals(status) || "FAILED".equals(status) || "TIMED_OUT".equals(status)) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+
+        assertThat(completed).isNotNull();
+        assertThat(completed.get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(completed.get("profile").get("details").get("recordCount").asInt()).isEqualTo(2);
+        assertThat(completed.get("profile").get("piiDetection").get("emailOccurrences").asInt()).isEqualTo(2);
+        assertThat(completed.get("profile").get("piiDetection").get("frenchPhoneOccurrences").asInt()).isEqualTo(1);
+
+        String responseJson = completed.toString();
+        assertThat(responseJson).doesNotContain("alice@example.com");
+        assertThat(responseJson).doesNotContain("0612345678");
+        assertThat(datasetAnalysisRepository.count()).isEqualTo(1);
     }
 
     @Test

@@ -22,6 +22,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Audit initial du dépôt](docs/REPOSITORY_AUDIT_2026-12-25.md)
 - [Contrat de développement autonome](AGENT_DEVELOPMENT_CONTRACT.md)
 - [Registre des datasets et modèles v0.1](docs/DATASET_AND_MODEL_REGISTRY_v0.1.md)
+- [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
 
 ## Architecture actuelle du monorepo
 
@@ -75,9 +76,20 @@ npm ci
 npm run dev
 ```
 
+### Moteur Python local
+
+Installer les dépendances légères requises pour le profilage PDF :
+
+```bash
+python -m pip install -r ai-engine/requirements-core.txt
+```
+
+Le backend lance le script fixe `ai-engine/scripts/profile_dataset.py` via l'exécutable défini par `AIFACTORY_PYTHON_EXECUTABLE`. Depuis le dossier `backend/`, le chemin par défaut `../ai-engine/scripts` est valide. Le délai de profilage est configurable avec `AIFACTORY_DATASET_PROFILE_TIMEOUT_SECONDS`.
+
 ### Tests Python disponibles
 
 ```bash
+python -m pip install -r ai-engine/requirements-core.txt
 python -m compileall -q ai-engine
 python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
 ```
@@ -88,10 +100,12 @@ La CI exécute les vérifications Maven, le build frontend et les tests Python.
 
 - Projets et demandes de production persistés via l'API Spring Boot.
 - Import local de datasets CSV, JSON, JSONL, TXT, Markdown et PDF (50 Mo maximum), avec versions immuables et empreinte SHA-256.
+- Profilage asynchrone local de ces six formats, avec rapport structurel et détection heuristique indicative d'e-mails/téléphones (sans exposer les valeurs sources).
 - Catalogue de références de modèles Hugging Face, Ollama et répertoires locaux. Le statut REGISTERED ne confirme pas encore le téléchargement ou la disponibilité du modèle.
 - Création d'une ProductionRun uniquement avec des ressources dataset/modèle enregistrées dans le même projet.
+- Demande asynchrone de profilage local via `POST /api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/profile`, puis lecture du rapport via `GET /api/projects/{projectId}/dataset-analyses/{analysisId}`.
 
-Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Les limites et endpoints sont documentés dans le guide du registre.
+Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Le rapport de profilage est persisté sous forme d'analyse asynchrone. La détection PII est heuristique et n'est pas une anonymisation. Les limites et endpoints sont documentés dans les guides du registre et du moteur de profilage.
 
 ## Données et confidentialité
 
