@@ -26,6 +26,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python for local worker integration tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install lightweight AI Engine dependencies
+        run: python -m pip install -r ai-engine/requirements-core.txt
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
