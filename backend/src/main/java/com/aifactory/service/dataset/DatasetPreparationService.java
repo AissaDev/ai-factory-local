@@ -15,6 +15,8 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -81,11 +83,29 @@ public class DatasetPreparationService {
                 DatasetPreparation.queued(sourceVersion, DatasetTransformationType.REDACT_EMAIL_PHONE)
         );
 
-        try {
-            worker.execute(preparation.getId());
-        } catch (TaskRejectedException exception) {
-            preparation.markFailed("La file locale de préparation est saturée. Réessayez plus tard.");
-            preparationRepository.save(preparation);
+        UUID preparationId = preparation.getId();
+        Runnable dispatch = () -> {
+            try {
+                worker.execute(preparationId);
+            } catch (TaskRejectedException exception) {
+                preparationRepository.findById(preparationId).ifPresent(queued -> {
+                    if (queued.getStatus() == DatasetPreparationStatus.QUEUED) {
+                        queued.markFailed("La file locale de préparation est saturée. Réessayez plus tard.");
+                        preparationRepository.save(queued);
+                    }
+                });
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
         }
 
         return DatasetPreparationResponse.from(preparation);
