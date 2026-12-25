@@ -121,6 +121,22 @@ public class DatasetService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public DatasetVersionResponse findVersion(UUID projectId, UUID datasetId, int versionNumber) {
+        datasetRepository.findByIdAndProject_Id(datasetId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Dataset introuvable pour ce projet."
+                ));
+
+        return datasetVersionRepository.findByDataset_IdAndVersionNumber(datasetId, versionNumber)
+                .map(DatasetVersionResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Version de dataset introuvable."
+                ));
+    }
+
     private DatasetVersionResponse saveVersion(Dataset dataset, int versionNumber, MultipartFile file) {
         UUID versionId = UUID.randomUUID();
         DatasetFileStorage.StoredDatasetFile storedFile = fileStorage.store(
