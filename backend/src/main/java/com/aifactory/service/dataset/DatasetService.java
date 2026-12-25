@@ -78,7 +78,7 @@ public class DatasetService {
             UUID datasetId,
             MultipartFile file
     ) {
-        Dataset dataset = datasetRepository.findByIdAndProject_Id(datasetId, projectId)
+        Dataset dataset = datasetRepository.findByIdAndProject_IdForUpdate(datasetId, projectId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Dataset introuvable pour ce projet."
