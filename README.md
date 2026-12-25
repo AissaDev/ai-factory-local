@@ -27,6 +27,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
 - [Redaction ciblée et revue humaine v0.1](docs/DATASET_REDACTION_REVIEW_v0.1.md)
 - [Sécurité OIDC et isolation des projets](docs/SECURITY_OIDC.md)
+- [Licences des dépendances frontend](frontend/THIRD_PARTY_NOTICES.md)
 
 ## Architecture actuelle du monorepo
 
@@ -102,6 +103,12 @@ python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
 ```
 
 La CI exécute les vérifications Maven, le build frontend et les tests Python.
+
+## Parcours frontend disponibles
+
+- Connexion OIDC configurable avec Authorization Code + PKCE, conservation de session dans `sessionStorage` et transmission du bearer token au backend.
+- Consultation et création de projets via `/api/projects` ; en profil OIDC, le backend ne retourne que les projets appartenant au sujet authentifié.
+- Les vues fine-tuning, RAG et copilote restent des emplacements de prototype tant que leurs pipelines réels ne sont pas livrés. Les anciennes métriques d'entraînement simulées ne sont pas présentées comme des résultats réels.
 
 ## Registres locaux disponibles dans le prototype
 
