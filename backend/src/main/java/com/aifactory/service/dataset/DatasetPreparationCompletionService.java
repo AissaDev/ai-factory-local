@@ -38,7 +38,7 @@ public class DatasetPreparationCompletionService {
     }
 
     @Transactional
-    public void complete(UUID preparationId, Path generatedFile, String summaryJson) {
+    public void complete(UUID preparationId, Path generatedFile, String summaryJson, String expectedSha256) {
         DatasetPreparation preparation = preparationRepository.findWithSourceById(preparationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -70,6 +70,11 @@ public class DatasetPreparationCompletionService {
                 outputFileName,
                 generatedFile
         );
+
+        if (!storedFile.sha256().equalsIgnoreCase(expectedSha256)) {
+            fileStorage.delete(storedFile.storageKey());
+            throw new IllegalStateException("L'empreinte du fichier préparé ne correspond pas au résumé Python.");
+        }
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
