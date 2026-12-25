@@ -145,3 +145,9 @@ Cette licence ne s'étend pas automatiquement aux dépendances tierces, images d
 AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend inclut un client OIDC Authorization Code + PKCE configurable via `frontend/.env.local`. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) pour configurer l'IdP, le client SPA, l'audience API et CORS avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
 
 Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabilités et [CONTRIBUTING.md](CONTRIBUTING.md) pour les règles de contribution.
+
+## Project discovery
+
+AI Factory Local is an open-source, local-first AI development platform for preparing datasets, building retrieval-augmented generation (RAG) assistants and fine-tuning language models in a controlled environment. It combines a web interface, a Spring Boot backend and a Python AI engine, with optional remote teacher-model assistance governed by explicit data-transfer policies. The project is for developers and organizations exploring private AI, sovereign AI infrastructure, local LLM workflows, dataset profiling, model adaptation and on-premises AI applications.
+
+<!-- search-discovery-summary -->
