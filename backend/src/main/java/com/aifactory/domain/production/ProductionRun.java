@@ -51,11 +51,11 @@ public class ProductionRun {
     private ProductionStatus status;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "dataset_version_id")
+    @JoinColumn(name = "source_dataset_version_id")
     private DatasetVersion datasetVersion;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "base_model_id")
+    @JoinColumn(name = "source_base_model_id")
     private BaseModelReference baseModel;
 
     @Enumerated(EnumType.STRING)
