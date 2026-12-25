@@ -1,6 +1,5 @@
 package com.aifactory.service.dataset;
 
-import com.aifactory.domain.dataset.DatasetPreparation;
 import com.aifactory.domain.dataset.DatasetPreparationStatus;
 import com.aifactory.domain.dataset.DatasetTransformationType;
 import com.aifactory.infrastructure.storage.DatasetFileStorage;
@@ -28,6 +27,7 @@ public class DatasetPreparationWorker {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(DatasetPreparationWorker.class);
     private static final long MAX_OUTPUT_BYTES = 2L * 1024 * 1024;
+    private static final long MAX_DATASET_BYTES = 50L * 1024 * 1024;
 
     private final DatasetPreparationRepository preparationRepository;
     private final DatasetFileStorage fileStorage;
@@ -68,6 +68,7 @@ public class DatasetPreparationWorker {
         }
 
         Path temporaryDirectory = null;
+        Process process = null;
         try {
             String storageKey = preparationRepository.findSourceStorageKeyByPreparationId(preparationId)
                     .orElseThrow(() -> new IllegalStateException("La référence du dataset source est introuvable."));
@@ -82,7 +83,7 @@ public class DatasetPreparationWorker {
             Path summaryFile = temporaryDirectory.resolve("summary.json");
             Path errorFile = temporaryDirectory.resolve("worker-error.log");
 
-            Process process = new ProcessBuilder(
+            process = new ProcessBuilder(
                     pythonExecutable,
                     script.toString(),
                     "--file",
@@ -126,12 +127,13 @@ public class DatasetPreparationWorker {
             }
 
             long outputSize = Files.size(outputFile);
-            if (outputSize <= 0 || outputSize > 50L * 1024 * 1024) {
+            if (outputSize <= 0 || outputSize > MAX_DATASET_BYTES) {
                 throw new IllegalStateException("Le fichier préparé est vide ou dépasse la limite de 50 Mo.");
             }
 
             String summaryJson = Files.readString(summaryFile);
             JsonNode summary = objectMapper.readTree(summaryJson);
+            String expectedSha256 = summary == null ? null : summary.path("outputSha256").asText(null);
             if (summary == null
                     || !summary.isObject()
                     || !summary.hasNonNull("schemaVersion")
@@ -139,16 +141,20 @@ public class DatasetPreparationWorker {
                     || !summary.hasNonNull("reviewRequired")
                     || !summary.path("reviewRequired").asBoolean(false)
                     || !DatasetTransformationType.REDACT_EMAIL_PHONE.name()
-                    .equals(summary.path("transformationType").asText())) {
+                    .equals(summary.path("transformationType").asText())
+                    || expectedSha256 == null
+                    || !expectedSha256.matches("[a-fA-F0-9]{64}")) {
                 throw new IllegalStateException("Le moteur Python a retourné un résumé de préparation invalide.");
             }
 
-            completionService.complete(preparationId, outputFile, summary.toString());
+            completionService.complete(preparationId, outputFile, summary.toString(), expectedSha256);
         } catch (InterruptedException exception) {
+            terminateProcess(process);
             Thread.currentThread().interrupt();
             LOGGER.warn("Dataset preparation worker {} was interrupted", preparationId);
             markFailed(preparationId, "La préparation a été interrompue.");
         } catch (Exception exception) {
+            terminateProcess(process);
             LOGGER.error("Dataset preparation worker {} failed", preparationId, exception);
             markFailed(
                     preparationId,
@@ -156,6 +162,17 @@ public class DatasetPreparationWorker {
             );
         } finally {
             deleteTemporaryDirectory(temporaryDirectory);
+        }
+    }
+
+    private void terminateProcess(Process process) {
+        if (process != null && process.isAlive()) {
+            process.destroyForcibly();
+            try {
+                process.waitFor(2, TimeUnit.SECONDS);
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
