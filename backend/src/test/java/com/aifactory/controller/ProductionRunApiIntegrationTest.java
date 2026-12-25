@@ -115,6 +115,84 @@ class ProductionRunApiIntegrationTest {
 
 
 
+
+    @Test
+    void shouldRejectPreparedDatasetAndKeepItUnavailableForProduction() throws Exception {
+        String projectId = createProject();
+        MvcResult createdDataset = mockMvc.perform(multipart(
+                        "/api/projects/{projectId}/datasets",
+                        projectId
+                )
+                        .file(csvFile("contacts.csv", "email\nalice@example.com\n"))
+                        .param("name", "Contacts à examiner"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode dataset = objectMapper.readTree(createdDataset.getResponse().getContentAsString());
+        String datasetId = dataset.get("id").asText();
+
+        registerModel(projectId);
+
+        MvcResult requested = mockMvc.perform(post(
+                                "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/redactions",
+                                projectId,
+                                datasetId,
+                                1
+                        ))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        String preparationId = objectMapper.readTree(requested.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+
+        JsonNode completed = null;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            MvcResult poll = mockMvc.perform(get(
+                            "/api/projects/{projectId}/dataset-preparations/{preparationId}",
+                            projectId,
+                            preparationId
+                    ))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            completed = objectMapper.readTree(poll.getResponse().getContentAsString());
+            String state = completed.get("status").asText();
+            if ("READY_FOR_REVIEW".equals(state) || "FAILED".equals(state) || "TIMED_OUT".equals(state)) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+
+        assertThat(completed).isNotNull();
+        assertThat(completed.get("status").asText()).isEqualTo("READY_FOR_REVIEW");
+        String outputVersionId = completed.get("outputDatasetVersionId").asText();
+
+        mockMvc.perform(post(
+                                "/api/projects/{projectId}/dataset-preparations/{preparationId}/reject",
+                                projectId,
+                                preparationId
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "comment": "Le résultat contient encore des informations à contrôler."
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"));
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Tentative avec version rejetée",
+                                  "objective": "Ne doit pas être exécutée",
+                                  "requestedStrategy": "FINE_TUNING",
+                                  "datasetVersionId": "%s",
+                                  "baseModelReference": "hf://org/base-model"
+                                }
+                                """.formatted(outputVersionId)))
+                .andExpect(status().isConflict());
+    }
+
     @Test
     void shouldCreateRedactedDatasetVersionAndRequireHumanApprovalBeforeProduction() throws Exception {
         String projectId = createProject();
