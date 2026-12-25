@@ -57,7 +57,7 @@ public class RagSearchService {
             return new RagSearchResponse(request.query(), embeddingModel, List.of());
         }
 
-        String collectionName = indexes.getFirst().getCollectionName();
+        String collectionName = indexes.get(0).getCollectionName();
         List<UUID> indexIds = indexes.stream().map(RagIndex::getId).distinct().toList();
 
         try {
