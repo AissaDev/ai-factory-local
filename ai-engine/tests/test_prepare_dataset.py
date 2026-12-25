@@ -47,7 +47,7 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertEqual(summary["replacedFrenchPhoneOccurrences"], 1)
         self.assertEqual(summary["recordCount"], 2)
 
-    def test_redacts_nested_json_values_but_not_keys(self):
+    def test_redacts_nested_json_keys_and_values(self):
         source = self.write(
             "faq.json",
             json.dumps({
@@ -64,6 +64,19 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertEqual(transformed["[EMAIL_REDACTED]"]["phone"], "[PHONE_REDACTED]")
         self.assertEqual(summary["replacedEmailOccurrences"], 2)
         self.assertEqual(summary["replacedFrenchPhoneOccurrences"], 1)
+
+
+    def test_rejects_json_key_collisions_after_redaction(self):
+        source = self.write(
+            "collision.json",
+            '{"alice@example.com":"first","bob@example.com":"second"}',
+        )
+        output = self.root / "collision-redacted.json"
+
+        with self.assertRaisesRegex(DatasetPreparationError, "clés en doublon"):
+            prepare_dataset(source, output)
+
+        self.assertFalse(output.exists())
 
     def test_redacts_jsonl_without_losing_blank_lines(self):
         source = self.write(
