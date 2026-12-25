@@ -1,6 +1,7 @@
 package com.aifactory.controller;
 
 import com.aifactory.repository.dataset.DatasetAnalysisRepository;
+import com.aifactory.repository.dataset.DatasetPreparationRepository;
 import com.aifactory.repository.dataset.DatasetRepository;
 import com.aifactory.repository.dataset.DatasetVersionRepository;
 import com.aifactory.repository.model.BaseModelReferenceRepository;
@@ -43,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "aifactory.storage.datasets-path=target/test-datasets",
         "aifactory.ai-engine.python-executable=python",
         "aifactory.ai-engine.scripts-path=../ai-engine/scripts",
-        "aifactory.ai-engine.dataset-profile-timeout-seconds=30"
+        "aifactory.ai-engine.dataset-profile-timeout-seconds=30",
+        "aifactory.ai-engine.dataset-preparation-timeout-seconds=30"
 })
 class ProductionRunApiIntegrationTest {
 
@@ -66,6 +68,9 @@ class ProductionRunApiIntegrationTest {
     private DatasetAnalysisRepository datasetAnalysisRepository;
 
     @Autowired
+    private DatasetPreparationRepository datasetPreparationRepository;
+
+    @Autowired
     private DatasetVersionRepository datasetVersionRepository;
 
     @Autowired
@@ -73,6 +78,7 @@ class ProductionRunApiIntegrationTest {
 
     @BeforeEach
     void cleanDatabase() {
+        datasetPreparationRepository.deleteAll();
         datasetAnalysisRepository.deleteAll();
         productionRunRepository.deleteAll();
         baseModelRepository.deleteAll();
@@ -104,6 +110,141 @@ class ProductionRunApiIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Assurance Prévoyance"));
     }
 
+
+
+    @Test
+    void shouldCreateRedactedDatasetVersionAndRequireHumanApprovalBeforeProduction() throws Exception {
+        String projectId = createProject();
+        String sourceDatasetVersionId = createDataset(
+                projectId,
+                "INTERNAL"
+        );
+
+        String datasetId = datasetVersionRepository.findById(UUID.fromString(sourceDatasetVersionId))
+                .orElseThrow()
+                .getDataset()
+                .getId()
+                .toString();
+
+        registerModel(projectId);
+
+        MvcResult requested = mockMvc.perform(post(
+                                "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/redactions",
+                                projectId,
+                                datasetId,
+                                1
+                        ))
+                .andExpect(status().isAccepted())
+                .andReturn();
+
+        String preparationId = objectMapper.readTree(requested.getResponse().getContentAsString())
+                .get("id")
+                .asText();
+
+        JsonNode completed = null;
+        for (int attempt = 0; attempt < 100; attempt++) {
+            MvcResult poll = mockMvc.perform(get(
+                            "/api/projects/{projectId}/dataset-preparations/{preparationId}",
+                            projectId,
+                            preparationId
+                    ))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            completed = objectMapper.readTree(poll.getResponse().getContentAsString());
+            String state = completed.get("status").asText();
+            if ("READY_FOR_REVIEW".equals(state) || "FAILED".equals(state) || "TIMED_OUT".equals(state)) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+
+        assertThat(completed).isNotNull();
+        assertThat(completed.get("status").asText()).isEqualTo("READY_FOR_REVIEW");
+        String outputVersionId = completed.get("outputDatasetVersionId").asText();
+
+        mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}",
+                        projectId,
+                        datasetId,
+                        2
+                ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.kind").value("PREPARED"))
+                .andExpect(jsonPath("$.reviewStatus").value("PENDING"))
+                .andExpect(jsonPath("$.sourceVersionId").value(sourceDatasetVersionId))
+                .andExpect(jsonPath("$.transformationType").value("REDACT_EMAIL_PHONE"));
+
+        MvcResult outputDownload = mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/content",
+                        projectId,
+                        datasetId,
+                        2
+                ))
+                .andExpect(status().isOk())
+                .andReturn();
+        String preparedContent = outputDownload.getResponse().getContentAsString();
+        assertThat(preparedContent).contains("[EMAIL_REDACTED]");
+        assertThat(preparedContent).contains("[PHONE_REDACTED]");
+        assertThat(preparedContent).doesNotContain("alice@example.com");
+        assertThat(preparedContent).doesNotContain("0612345678");
+
+        MvcResult sourceDownload = mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/content",
+                        projectId,
+                        datasetId,
+                        1
+                ))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(sourceDownload.getResponse().getContentAsString()).contains("alice@example.com");
+        assertThat(sourceDownload.getResponse().getContentAsString()).contains("0612345678");
+
+        String productionRequest = """
+                {
+                  "name": "Fine-tuning avec version préparée",
+                  "objective": "Utiliser le dataset après revue",
+                  "requestedStrategy": "FINE_TUNING",
+                  "datasetVersionId": "%s",
+                  "baseModelReference": "hf://org/base-model"
+                }
+                """.formatted(outputVersionId);
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productionRequest))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post(
+                                "/api/projects/{projectId}/dataset-preparations/{preparationId}/approve",
+                                projectId,
+                                preparationId
+                        )
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "comment": "Contrôle manuel effectué"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}",
+                        projectId,
+                        datasetId,
+                        2
+                ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reviewStatus").value("APPROVED"));
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(productionRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.datasetVersionId").value(outputVersionId));
+
+        assertThat(datasetPreparationRepository.count()).isEqualTo(1);
+    }
 
     @Test
     void shouldProfileDatasetAsynchronouslyAndPersistPrivacySafeResult() throws Exception {
