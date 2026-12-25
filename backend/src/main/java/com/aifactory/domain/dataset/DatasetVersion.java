@@ -57,7 +57,7 @@ public class DatasetVersion {
     private String storageKey;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "version_kind", nullable = false, length = 24)
+    @Column(name = "version_kind", length = 24)
     private DatasetVersionKind kind;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -65,7 +65,7 @@ public class DatasetVersion {
     private DatasetVersion sourceVersion;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "review_status", nullable = false, length = 24)
+    @Column(name = "review_status", length = 24)
     private DatasetReviewStatus reviewStatus;
 
     @Column(name = "transformation_type", length = 64)
@@ -207,8 +207,22 @@ public class DatasetVersion {
         return normalized.length() > 1_000 ? normalized.substring(0, 1_000) : normalized;
     }
 
+    public DatasetVersionKind getKind() {
+        return kind == null ? DatasetVersionKind.SOURCE : kind;
+    }
+
+    public DatasetReviewStatus getReviewStatus() {
+        return reviewStatus == null ? DatasetReviewStatus.NOT_REQUIRED : reviewStatus;
+    }
+
     @PrePersist
     void onCreate() {
+        if (kind == null) {
+            kind = DatasetVersionKind.SOURCE;
+        }
+        if (reviewStatus == null) {
+            reviewStatus = DatasetReviewStatus.NOT_REQUIRED;
+        }
         Instant now = Instant.now();
         if (createdAt == null) {
             createdAt = now;
@@ -218,6 +232,12 @@ public class DatasetVersion {
 
     @PreUpdate
     void onUpdate() {
+        if (kind == null) {
+            kind = DatasetVersionKind.SOURCE;
+        }
+        if (reviewStatus == null) {
+            reviewStatus = DatasetReviewStatus.NOT_REQUIRED;
+        }
         updatedAt = Instant.now();
     }
 }
