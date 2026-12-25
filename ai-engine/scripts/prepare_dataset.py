@@ -47,10 +47,15 @@ def redact_json_value(value: Any, counter: ReplacementCounter) -> Any:
     if isinstance(value, list):
         return [redact_json_value(item, counter) for item in value]
     if isinstance(value, dict):
-        return {
-            key: redact_json_value(item, counter)
-            for key, item in value.items()
-        }
+        transformed: dict[str, Any] = {}
+        for key, item in value.items():
+            safe_key = counter.redact(key) if isinstance(key, str) else key
+            if safe_key in transformed:
+                raise DatasetPreparationError(
+                    "La redaction de clés JSON créerait des clés en doublon ; le fichier nécessite une revue manuelle."
+                )
+            transformed[safe_key] = redact_json_value(item, counter)
+        return transformed
     return value
 
 
