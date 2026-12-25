@@ -26,7 +26,11 @@ class DatasetProfileTests(unittest.TestCase):
     def test_profiles_csv_without_returning_source_values(self):
         path = self.write(
             "customers.csv",
-            "email,phone,age\nalice@example.com,0612345678,32\nbob@example.com,,41\n",
+            "\n".join([
+                "email,phone,age",
+                "alice@example.com,0612345678,32",
+                "bob@example.com,,41",
+            ]),
         )
         profile = profile_dataset(path)
         serialized = json.dumps(profile)
@@ -63,7 +67,7 @@ class DatasetProfileTests(unittest.TestCase):
         self.assertEqual(profile["piiDetection"]["frenchPhoneOccurrences"], 1)
 
     def test_profiles_jsonl_and_ignores_blank_lines(self):
-        path = self.write("faq.jsonl", '{"question":"Q1"}\n\n{"question":"Q2"}\n')
+        path = self.write("faq.jsonl", "\n".join(['{"question":"Q1"}', "", '{"question":"Q2"}']))
         profile = profile_dataset(path)
         self.assertEqual(profile["format"], "JSONL")
         self.assertEqual(profile["details"]["recordCount"], 2)
