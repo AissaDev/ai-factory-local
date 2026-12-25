@@ -273,6 +273,67 @@ class RagApiIntegrationTest {
                 .andExpect(jsonPath("$.citations[0].sourceLocator").value("row:2"));
     }
 
+    @Test
+    void abstainsWhenCitationListDoesNotMatchInlineMarkers() throws Exception {
+        String projectId = createProject();
+        String datasetId = createDataset(projectId);
+        UUID projectUuid = UUID.fromString(projectId);
+        var project = projectRepository.findById(projectUuid).orElseThrow();
+        var dataset = datasetRepository.findById(UUID.fromString(datasetId)).orElseThrow();
+        var version = versionRepository.findByDataset_IdAndVersionNumber(dataset.getId(), 1).orElseThrow();
+
+        RagIndex index = RagIndex.queued(
+                project,
+                version,
+                "embeddinggemma",
+                RagCollectionNames.forProject(projectUuid, "embeddinggemma")
+        );
+        index.markRunning();
+        index.markSucceeded(1, 768);
+        indexRepository.save(index);
+
+        String query = "Où sont stockées les données ?";
+        when(ragEngineClient.answer(
+                eq(projectUuid),
+                anyString(),
+                anyList(),
+                eq(query),
+                eq(5),
+                eq("embeddinggemma"),
+                eq("llama3")
+        )).thenReturn(objectMapper.readTree("""
+                {
+                  "answer": "Les données sont sur le serveur local.",
+                  "grounded": true,
+                  "chatModel": "llama3",
+                  "citations": [
+                    {
+                      "id": "S1",
+                      "content": "Les données sont sur le serveur local.",
+                      "fileName": "faq.csv",
+                      "versionNumber": 1,
+                      "sourceLocator": "row:2",
+                      "score": 0.9,
+                      "datasetId": "%s",
+                      "datasetVersionId": "%s",
+                      "chunkIndex": 0
+                    }
+                  ]
+                }
+                """.formatted(datasetId, version.getId())));
+
+        mockMvc.perform(post("/api/projects/{projectId}/rag-answer", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "query", query,
+                                "limit", 5
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.grounded").value(false))
+                .andExpect(jsonPath("$.citations.length()").value(0))
+                .andExpect(jsonPath("$.answer").value("Je ne trouve pas cette information dans les documents indexés."));
+    }
+
     private String createProject() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/projects")
                         .contentType(MediaType.APPLICATION_JSON)
