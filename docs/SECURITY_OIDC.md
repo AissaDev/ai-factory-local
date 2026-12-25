@@ -43,6 +43,45 @@ Configurez le client OIDC pour demander un access token destiné à l'audience d
 
 Les tokens doivent porter un `sub` stable. Le backend utilise ce sujet comme identifiant du propriétaire de projet. Ne faites jamais confiance à un identifiant de propriétaire fourni par le navigateur.
 
+## Connexion du frontend React
+
+Le frontend utilise `oidc-client-ts` 3.5.0 et `react-oidc-context` 3.3.1 pour Authorization Code + PKCE. Il ne contient aucun secret client. Les jetons et l'état OIDC sont gardés dans `sessionStorage`, limité à l'onglet/session du navigateur, et le bearer token est envoyé au backend via l'en-tête `Authorization`.
+
+Depuis `frontend/` :
+
+```bash
+cp .env.example .env.local
+npm ci
+npm run dev
+```
+
+Sous PowerShell :
+
+```powershell
+Copy-Item .env.example .env.local
+npm ci
+npm run dev
+```
+
+Complétez `.env.local` avec les paramètres de votre fournisseur :
+
+| Variable frontend | Valeur |
+|---|---|
+| `VITE_API_BASE_URL` | `http://127.0.0.1:8080` en développement local |
+| `VITE_OIDC_AUTHORITY` | Même URL issuer que `AIFACTORY_OIDC_ISSUER_URI` |
+| `VITE_OIDC_CLIENT_ID` | Identifiant du client SPA public |
+| `VITE_OIDC_REDIRECT_URI` | `http://localhost:5173/oidc/callback` |
+| `VITE_OIDC_POST_LOGOUT_REDIRECT_URI` | `http://localhost:5173/` |
+| `VITE_OIDC_SCOPE` | `openid profile email offline_access` |
+
+Dans l'IdP, déclarez un client **public SPA** avec Authorization Code et PKCE S256. Autorisez exactement les URI de callback et de déconnexion ci-dessus ainsi que l'origine frontend `http://localhost:5173`. Le serveur Spring doit avoir cette origine dans `AIFACTORY_CORS_ALLOWED_ORIGINS`.
+
+L'audience de l'access token doit contenir `AIFACTORY_OIDC_AUDIENCE`. Cette audience API est distincte du `VITE_OIDC_CLIENT_ID` du navigateur. Pour le renouvellement silencieux, l'IdP doit autoriser `offline_access` et délivrer un refresh token utilisable par le client SPA.
+
+**Ne placez jamais de `client_secret`, clé privée ou secret d'application dans une variable `VITE_*`** : ces valeurs sont incorporées au bundle navigateur. Les deux variables `VITE_OIDC_AUTHORITY` et `VITE_OIDC_CLIENT_ID` doivent être fournies ensemble. Une configuration partielle bloque l'accès et ne retombe pas en mode local.
+
+Avec les deux variables OIDC vides, le frontend utilise le mode de développement local sans authentification ; celui-ci n'est utilisable qu'avec le backend lié à `127.0.0.1`.
+
 ## Isolation des projets
 
 Lorsqu'un projet est créé en profil `oidc`, son `owner_subject` est enregistré depuis le principal authentifié. La liste et la lecture des projets sont filtrées par ce sujet. Un accès à un projet d'un autre sujet retourne volontairement `404` pour ne pas révéler son existence.
@@ -60,7 +99,7 @@ Les enregistrements créés avant l'activation d'OIDC ont un propriétaire incon
 ## Limites de cette tranche
 
 Cette tranche fournit l'authentification JWT et l'isolation par propriétaire de projet au backend. Elle ne fournit pas encore :
-- l'écran de connexion OIDC/PKCE et le renouvellement des jetons dans React ;
+- une qualification de bout en bout avec le véritable IdP, ses règles de client, ses audiences et son renouvellement de session ;
 - les invitations, groupes, équipes ou rôles de collaboration par projet ;
 - les migrations d'attribution des projets historiques ;
 - une validation complète des audiences/claims propres à chaque fournisseur au-delà de l'issuer et de l'audience API ;

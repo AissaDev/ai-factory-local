@@ -27,6 +27,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
 - [Redaction ciblée et revue humaine v0.1](docs/DATASET_REDACTION_REVIEW_v0.1.md)
 - [Sécurité OIDC et isolation des projets](docs/SECURITY_OIDC.md)
+- [Licences des dépendances frontend](frontend/THIRD_PARTY_NOTICES.md)
 
 ## Architecture actuelle du monorepo
 
@@ -76,9 +77,12 @@ mvn spring-boot:run
 
 ```bash
 cd frontend
+cp .env.example .env.local # sous PowerShell : Copy-Item .env.example .env.local
 npm ci
 npm run dev
 ```
+
+Laisser `VITE_OIDC_AUTHORITY` et `VITE_OIDC_CLIENT_ID` vides pour le développement local uniquement. Pour OIDC, les renseigner ensemble dans `.env.local` avec une application SPA publique configurée en Authorization Code + PKCE S256. Voir [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md). Ne jamais mettre de secret client dans une variable `VITE_*`.
 
 ### Moteur Python local
 
@@ -99,6 +103,12 @@ python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
 ```
 
 La CI exécute les vérifications Maven, le build frontend et les tests Python.
+
+## Parcours frontend disponibles
+
+- Connexion OIDC configurable avec Authorization Code + PKCE, conservation de session dans `sessionStorage` et transmission du bearer token au backend.
+- Consultation et création de projets via `/api/projects` ; en profil OIDC, le backend ne retourne que les projets appartenant au sujet authentifié.
+- Les vues fine-tuning, RAG et copilote restent des emplacements de prototype tant que leurs pipelines réels ne sont pas livrés. Les anciennes métriques d'entraînement simulées ne sont pas présentées comme des résultats réels.
 
 ## Registres locaux disponibles dans le prototype
 
@@ -128,6 +138,6 @@ Cette licence ne s'étend pas automatiquement aux dépendances tierces, images d
 
 ## Statut de sécurité et limites de déploiement
 
-AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend ne possède pas encore le parcours de connexion OIDC/PKCE. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
+AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend inclut un client OIDC Authorization Code + PKCE configurable via `frontend/.env.local`. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) pour configurer l'IdP, le client SPA, l'audience API et CORS avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
 
 Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabilités et [CONTRIBUTING.md](CONTRIBUTING.md) pour les règles de contribution.

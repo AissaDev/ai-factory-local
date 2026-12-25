@@ -1,295 +1,434 @@
-import React, { useState, useEffect } from 'react';
-import { Activity, Database, Cpu, Terminal, Shield, Send, Play, CheckCircle2, FileText, Lock } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Cpu,
+  Database,
+  FileText,
+  Folder,
+  Lock,
+  LogOut,
+  Plus,
+  Shield,
+  Terminal,
+} from 'lucide-react';
+import { useAppAuth } from './auth/AuthProvider.jsx';
+import { apiFetch } from './api/client.js';
+
+async function readErrorMessage(response) {
+  const payload = await response.json().catch(() => null);
+  return payload?.message || payload?.error || `Requête refusée (HTTP ${response.status})`;
+}
 
 export default function App() {
-  const [jobs, setJobs] = useState([]);
+  const auth = useAppAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [chatMessage, setChatMessage] = useState('');
-  const [chatLogs, setChatLogs] = useState([
-    { sender: 'ai', text: "Bonjour ! Je suis votre Agent d'Entraînement. Tapez une commande pour lancer un Fine-Tuning local ou analyser un dataset." }
-  ]);
-  
-  // États pour la section RGPD
-  const [rawText, setRawText] = useState("Bonjour, je m'appelle Jean Dupont, mon email est jean.dupont@entreprise.fr et mon numéro de téléphone est le 06 12 34 56 78.");
-  const [maskedText, setMaskedText] = useState("");
+  const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(false);
+  const [projectsError, setProjectsError] = useState('');
+  const [projectName, setProjectName] = useState('');
+  const [projectDescription, setProjectDescription] = useState('');
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [createProjectError, setCreateProjectError] = useState('');
+  const [createProjectSuccess, setCreateProjectSuccess] = useState('');
+  const [rawText, setRawText] = useState(
+    "Exemple de test : contactez alex@example.test au 06 12 34 56 78.",
+  );
+  const [maskedText, setMaskedText] = useState('');
   const [isMasking, setIsMasking] = useState(false);
 
-  const fetchJobs = () => {
-    fetch('http://localhost:8080/api/training/jobs')
-      .then(res => res.json())
-      .then(data => setJobs(data))
-      .catch(err => console.error("Erreur Backend Spring Boot:", err));
-  };
+  const fetchProjects = useCallback(async () => {
+    if (auth.oidcEnabled && !auth.isAuthenticated) {
+      setProjects([]);
+      return;
+    }
+
+    setProjectsLoading(true);
+    setProjectsError('');
+    try {
+      const response = await apiFetch(
+        '/api/projects',
+        { headers: { Accept: 'application/json' } },
+        auth.accessToken,
+      );
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response));
+      }
+      const result = await response.json();
+      setProjects(Array.isArray(result) ? result : []);
+    } catch (error) {
+      setProjectsError(error.message || 'Impossible de charger les projets.');
+    } finally {
+      setProjectsLoading(false);
+    }
+  }, [auth.accessToken, auth.isAuthenticated, auth.oidcEnabled]);
 
   useEffect(() => {
-    fetchJobs();
-    const interval = setInterval(fetchJobs, 2000);
-    return () => clearInterval(interval);
-  }, []);
+    if (auth.oidcEnabled && !auth.isAuthenticated) return undefined;
+    fetchProjects();
+    return undefined;
+  }, [auth.isAuthenticated, auth.oidcEnabled, fetchProjects]);
 
-  const handleStartTraining = (jobName) => {
-    fetch('http://localhost:8080/api/training/start', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: jobName || 'Model_Custom_Local',
-        baseModel: 'Llama-3-8B',
-        datasetPath: '/data/local_dataset.json',
-        totalEpochs: 20
-      })
-    })
-    .then(res => res.json())
-    .then(data => {
-      fetchJobs();
-      setChatLogs(prev => [...prev, { sender: 'ai', text: `Job '${data.name}' lancé avec succès ! Suivi en direct dans le Dashboard.` }]);
-    })
-    .catch(err => console.error("Erreur lancement job:", err));
+  const handleCreateProject = async (event) => {
+    event.preventDefault();
+    if (!projectName.trim() || isCreatingProject) return;
+
+    setIsCreatingProject(true);
+    setCreateProjectError('');
+    setCreateProjectSuccess('');
+    try {
+      const response = await apiFetch(
+        '/api/projects',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            name: projectName.trim(),
+            description: projectDescription.trim() || null,
+            defaultTeacherDataPolicy: 'LOCAL_ONLY',
+            defaultDataClassification: 'INTERNAL',
+          }),
+        },
+        auth.accessToken,
+      );
+      if (!response.ok) {
+        throw new Error(await readErrorMessage(response));
+      }
+
+      const created = await response.json();
+      setProjects((current) => [created, ...current.filter((project) => project.id !== created.id)]);
+      setProjectName('');
+      setProjectDescription('');
+      setCreateProjectSuccess('Projet créé et enregistré.');
+    } catch (error) {
+      setCreateProjectError(error.message || 'La création du projet a échoué.');
+    } finally {
+      setIsCreatingProject(false);
+    }
   };
 
-  const handleMaskRgpd = () => {
+  const handleMaskDemo = () => {
     setIsMasking(true);
-    // Simulation d'anonymisation RGPD locale
-    setTimeout(() => {
-      let result = rawText
-        .replace(/Jean Dupont/g, "[NOM_ANONYMISÉ]")
-        .replace(/jean\.dupont@entreprise\.fr/g, "[EMAIL_ANONYMISÉ]")
-        .replace(/06\s?\d{2}\s?\d{2}\s?\d{2}\s?\d{2}/g, "[TEL_ANONYMISÉ]");
+    window.setTimeout(() => {
+      const result = rawText
+        .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[EMAIL_REDACTED]')
+        .replace(/(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}/g, '[PHONE_REDACTED]');
       setMaskedText(result);
       setIsMasking(false);
-    }, 400);
+    }, 250);
   };
 
-  const handleSendChat = (e) => {
-    e.preventDefault();
-    if (!chatMessage.trim()) return;
-    const msg = chatMessage;
-    setChatLogs(prev => [...prev, { sender: 'user', text: msg }]);
-    setChatMessage('');
+  if (auth.oidcEnabled && (auth.isLoading || auth.activeNavigator)) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
+        <p className="text-sm text-slate-300">Vérification de la session sécurisée...</p>
+      </main>
+    );
+  }
 
-    setTimeout(() => {
-      handleStartTraining('Model_Agent_' + Math.floor(Math.random() * 1000));
-    }, 600);
-  };
+  if (auth.oidcEnabled && !auth.isAuthenticated) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
+        <section className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
+          <Cpu className="w-12 h-12 text-indigo-400 mx-auto mb-4" />
+          <h1 className="text-2xl font-bold text-white mb-2">AI Factory Local</h1>
+          <p className="text-sm text-slate-400 mb-6">
+            Connectez-vous avec votre fournisseur d'identité pour accéder à vos projets.
+          </p>
+          {auth.error && (
+            <p role="alert" className="text-sm text-rose-300 mb-4">
+              {auth.configurationError
+                ? auth.error.message
+                : `Échec de l'authentification : ${auth.error.message}`}
+            </p>
+          )}
+          <button
+            onClick={() => auth.signIn()}
+            disabled={auth.configurationError}
+            className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-3 rounded-xl font-medium"
+          >
+            {auth.configurationError ? 'Configuration requise' : 'Se connecter'}
+          </button>
+          <p className="text-xs text-slate-500 mt-5">
+            Le backend valide chaque jeton et limite les projets à leur propriétaire.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
-  const chartData = jobs.length > 0 ? jobs.map(j => ({
-    epoch: j.currentEpoch,
-    loss: j.currentLoss,
-    accuracy: j.accuracy
-  })) : [
-    { epoch: 1, loss: 0.08, accuracy: 75 },
-    { epoch: 5, loss: 0.06, accuracy: 85 },
-    { epoch: 10, loss: 0.05, accuracy: 90 },
-    { epoch: 15, loss: 0.04, accuracy: 95 },
-    { epoch: 20, loss: 0.035, accuracy: 97 }
-  ];
+  const accountLabel = auth.profile?.name || auth.profile?.email || auth.profile?.sub || 'Compte local';
+  const localOnlyProjects = projects.filter(
+    (project) => project.defaultTeacherDataPolicy === 'LOCAL_ONLY',
+  ).length;
 
   return (
-    <div className="flex h-screen bg-slate-950 text-slate-100 font-sans">
-      {/* Sidebar */}
-      <aside className="w-64 bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between">
+    <div className="flex min-h-screen bg-slate-950 text-slate-100 font-sans">
+      <aside className="w-64 shrink-0 bg-slate-900 border-r border-slate-800 p-6 flex flex-col justify-between">
         <div>
           <div className="flex items-center gap-3 mb-8">
             <Cpu className="w-8 h-8 text-indigo-400" />
             <div>
               <h1 className="text-lg font-bold tracking-wider text-white">AI FACTORY</h1>
-              <p className="text-xs text-indigo-400 font-medium">Local Secure Mode</p>
+              <p className="text-xs text-indigo-400 font-medium">
+                {auth.oidcEnabled ? 'OIDC Secure Mode' : 'Local Development Mode'}
+              </p>
             </div>
           </div>
-          <nav className="space-y-2">
-            <button onClick={() => setActiveTab('dashboard')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'dashboard' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}>
-              <Activity className="w-5 h-5" /> Dashboard
+          <nav className="space-y-2" aria-label="Navigation principale">
+            <button
+              onClick={() => setActiveTab('dashboard')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'dashboard' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <Activity className="w-5 h-5" /> Projets
             </button>
-            <button onClick={() => setActiveTab('datasets')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'datasets' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}>
+            <button
+              onClick={() => setActiveTab('datasets')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'datasets' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
               <Database className="w-5 h-5" /> Datasets & RAG
             </button>
-            <button onClick={() => setActiveTab('rgpd')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'rgpd' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}>
-              <Shield className="w-5 h-5" /> RGPD / Anonymisation
+            <button
+              onClick={() => setActiveTab('rgpd')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'rgpd' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <Shield className="w-5 h-5" /> Préparation des données
             </button>
-            <button onClick={() => setActiveTab('chat')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'chat' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}>
-              <Terminal className="w-5 h-5" /> Agent Trainer
+            <button
+              onClick={() => setActiveTab('chat')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-medium transition ${activeTab === 'chat' ? 'bg-indigo-600/20 text-indigo-400' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <Terminal className="w-5 h-5" /> Copilote IA
             </button>
           </nav>
         </div>
-        <div className="text-xs text-slate-500 text-center border-t border-slate-800 pt-4">
-          AI Factory v1.0 • 100% Offline
+        <div className="border-t border-slate-800 pt-4 text-xs text-slate-500">
+          <p className="text-center mb-3">
+            {auth.oidcEnabled ? 'Accès protégé OIDC' : 'Développement local uniquement'}
+          </p>
+          {auth.oidcEnabled && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">{accountLabel}</span>
+              <button
+                onClick={() => auth.signOut()}
+                aria-label="Se déconnecter"
+                title="Se déconnecter"
+                className="rounded-lg p-2 hover:bg-slate-800 text-slate-300"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 p-8 overflow-y-auto">
-        <header className="flex justify-between items-center mb-8">
+      <main className="min-w-0 flex-1 p-6 lg:p-8">
+        <header className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <div>
-            <h2 className="text-2xl font-bold capitalize text-white">{activeTab.replace('-', ' & ')}</h2>
-            <p className="text-sm text-slate-400">Gestion et orchestration locale des modèles et données</p>
+            <h2 className="text-2xl font-bold text-white">
+              {activeTab === 'dashboard' ? 'Mes projets' :
+                activeTab === 'datasets' ? 'Datasets & RAG' :
+                  activeTab === 'rgpd' ? 'Préparation des données' : 'Copilote IA'}
+            </h2>
+            <p className="text-sm text-slate-400">
+              Les données et projets sont gérés par le backend local.
+            </p>
           </div>
-          <div className="flex items-center gap-4">
-            <span className="flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Ollama & Qdrant Connectés
-            </span>
-            <button onClick={() => handleStartTraining('Quick_Model')} className="bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 transition shadow-lg shadow-indigo-600/20">
-              <Play className="w-4 h-4" /> Lancer un Entraînement
-            </button>
-          </div>
+          <span className="px-3 py-1.5 bg-slate-800 text-slate-300 border border-slate-700 rounded-full text-xs font-medium">
+            Services locaux — statut non vérifié
+          </span>
         </header>
 
-        {/* Dashboard Tab */}
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-                <h3 className="text-slate-400 text-sm font-medium mb-2">Modèles Actifs</h3>
-                <p className="text-3xl font-bold text-indigo-400">3 Local</p>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-                <h3 className="text-slate-400 text-sm font-medium mb-2">Dataset RGPD</h3>
-                <p className="text-3xl font-bold text-emerald-400">1.2 GB <span className="text-xs font-normal text-slate-400">(Nettoyé)</span></p>
-              </div>
-              <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-                <h3 className="text-slate-400 text-sm font-medium mb-2">Statut Agent</h3>
-                <p className="text-3xl font-bold text-indigo-400">Prêt</p>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <MetricCard label="Projets accessibles" value={projectsLoading ? '…' : String(projects.length)} />
+              <MetricCard label="Politique locale" value={projectsLoading ? '…' : String(localOnlyProjects)} />
+              <MetricCard label="Fine-tuning réel" value="Non disponible" />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-                <h3 className="text-lg font-semibold mb-4 text-white">Courbe de Perte (Loss)</h3>
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                      <XAxis dataKey="epoch" stroke="#94a3b8" />
-                      <YAxis stroke="#94a3b8" />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#475569', borderRadius: '12px' }} />
-                      <Line type="monotone" dataKey="loss" stroke="#f97316" strokeWidth={3} dot={{ fill: '#f97316' }} />
-                    </LineChart>
-                  </ResponsiveContainer>
+            <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+                <div>
+                  <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                    <Folder className="w-5 h-5 text-indigo-400" /> Espaces de travail
+                  </h3>
+                  <p className="text-sm text-slate-400 mt-1">
+                    En mode OIDC, cette liste est filtrée par le sujet du compte connecté.
+                  </p>
                 </div>
+                <button
+                  onClick={fetchProjects}
+                  disabled={projectsLoading}
+                  className="px-3 py-2 rounded-lg border border-slate-700 text-sm hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Actualiser
+                </button>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
-                <h3 className="text-lg font-semibold mb-4 text-white">Précision du Modèle (Accuracy %)</h3>
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                      <XAxis dataKey="epoch" stroke="#94a3b8" />
-                      <YAxis stroke="#94a3b8" domain={[0, 100]} />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', borderColor: '#475569', borderRadius: '12px' }} />
-                      <Line type="monotone" dataKey="accuracy" stroke="#3b82f6" strokeWidth={3} dot={{ fill: '#3b82f6' }} />
-                    </LineChart>
-                  </ResponsiveContainer>
+              {projectsError && (
+                <p role="alert" className="mb-4 text-sm text-rose-300">{projectsError}</p>
+              )}
+
+              {projectsLoading ? (
+                <p className="text-sm text-slate-400">Chargement des projets...</p>
+              ) : projects.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4">
+                  Aucun projet accessible pour le moment. Créez votre premier espace de travail ci-dessous.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {projects.map((project) => (
+                    <article key={project.id} className="rounded-xl border border-slate-700 bg-slate-800/50 p-4">
+                      <h4 className="font-semibold text-white">{project.name}</h4>
+                      <p className="text-sm text-slate-400 mt-1">
+                        {project.description || 'Aucune description'}
+                      </p>
+                      <div className="flex flex-wrap gap-2 mt-4">
+                        <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-300 text-xs">
+                          {project.defaultTeacherDataPolicy}
+                        </span>
+                        <span className="px-2 py-1 rounded-full bg-slate-700 text-slate-300 text-xs">
+                          {project.defaultDataClassification}
+                        </span>
+                      </div>
+                    </article>
+                  ))}
                 </div>
-              </div>
-            </div>
+              )}
+            </section>
+
+            <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+              <h3 className="text-lg font-semibold text-white mb-4">Créer un projet</h3>
+              <form onSubmit={handleCreateProject} className="space-y-3">
+                <label className="block">
+                  <span className="text-sm text-slate-300">Nom du projet</span>
+                  <input
+                    value={projectName}
+                    onChange={(event) => setProjectName(event.target.value)}
+                    maxLength={120}
+                    required
+                    placeholder="Ex. Assistant documentaire interne"
+                    className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 focus:outline-none focus:border-indigo-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-sm text-slate-300">Description (facultative)</span>
+                  <textarea
+                    value={projectDescription}
+                    onChange={(event) => setProjectDescription(event.target.value)}
+                    maxLength={2000}
+                    rows={2}
+                    placeholder="Objectif et périmètre des données..."
+                    className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 focus:outline-none focus:border-indigo-500"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-500">
+                    Valeurs sûres : LOCAL_ONLY · INTERNAL
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={!projectName.trim() || isCreatingProject}
+                    className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 rounded-xl text-sm font-medium"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {isCreatingProject ? 'Création...' : 'Créer le projet'}
+                  </button>
+                </div>
+              </form>
+              {createProjectError && <p role="alert" className="text-sm text-rose-300 mt-3">{createProjectError}</p>}
+              {createProjectSuccess && <p role="status" className="text-sm text-emerald-300 mt-3">{createProjectSuccess}</p>}
+            </section>
           </div>
         )}
 
-        {/* Datasets & RAG Tab */}
         {activeTab === 'datasets' && (
-          <div className="space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
-              <h3 className="text-lg font-semibold mb-4 text-white flex items-center gap-2">
-                <Database className="w-5 h-5 text-indigo-400" /> Vector Database & Vectorisation Qdrant
-              </h3>
-              <p className="text-sm text-slate-400 mb-6">Explorez les collections vectorielles locales prêtes pour l'ingestion RAG.</p>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-slate-800/50 border border-slate-700/50 p-4 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <FileText className="w-8 h-8 text-indigo-400" />
-                    <div>
-                      <h4 className="font-semibold text-white">documents_techniques_v2.json</h4>
-                      <p className="text-xs text-slate-400">450 chunks vectorisés • Qdrant Collection</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-medium">Indexé</span>
-                </div>
-                <div className="bg-slate-800/50 border border-slate-700/50 p-4 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <FileText className="w-8 h-8 text-indigo-400" />
-                    <div>
-                      <h4 className="font-semibold text-white">faq_interne_entreprise.csv</h4>
-                      <p className="text-xs text-slate-400">120 chunks vectorisés • Qdrant Collection</p>
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-medium">Indexé</span>
-                </div>
-              </div>
+          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+              <Database className="w-5 h-5 text-indigo-400" /> Catalogue de datasets
+            </h3>
+            <p className="text-sm text-slate-400 mt-2">
+              Le backend expose déjà l'import, les versions, le profilage et la préparation des datasets par projet.
+              Le raccordement de ces parcours à cette vue et l'indexation RAG Qdrant restent à intégrer.
+            </p>
+            <div className="mt-5 rounded-xl border border-slate-700 bg-slate-800/50 p-4 flex gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <p className="text-sm text-slate-300">
+                Aucune collection Qdrant n'est affichée comme indexée : l'interface ne vérifie pas encore leur contenu réel.
+              </p>
             </div>
-          </div>
+          </section>
         )}
 
-        {/* RGPD / Anonymisation Tab */}
         {activeTab === 'rgpd' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-white flex items-center gap-2">
-                  <Lock className="w-5 h-5 text-indigo-400" /> Données Brutes (Input PII)
-                </h3>
-                <p className="text-sm text-slate-400 mb-4">Saisissez ou collez du texte contenant des données personnelles sensibles à masquer avant l'entraînement.</p>
-                <textarea 
-                  value={rawText}
-                  onChange={(e) => setRawText(e.target.value)}
-                  rows={6}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-slate-100 focus:outline-none focus:border-indigo-500 text-sm font-mono"
-                />
-              </div>
-              <button 
-                onClick={handleMaskRgpd}
+            <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                <Lock className="w-5 h-5 text-indigo-400" /> Prévisualisation de redaction — démonstration
+              </h3>
+              <p className="text-sm text-slate-400 my-3">
+                Cette simulation navigateur n'envoie aucun contenu au backend et ne traite aucun fichier client.
+                Pour les vrais datasets, utilisez le pipeline Python et sa revue humaine obligatoire.
+              </p>
+              <textarea
+                value={rawText}
+                onChange={(event) => setRawText(event.target.value)}
+                rows={7}
+                className="w-full bg-slate-800 border border-slate-700 rounded-xl p-4 text-slate-100 focus:outline-none focus:border-indigo-500 text-sm font-mono"
+              />
+              <button
+                onClick={handleMaskDemo}
                 disabled={isMasking}
-                className="mt-4 w-full bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-medium flex items-center justify-center gap-2 transition"
+                className="mt-4 w-full bg-indigo-600 hover:bg-indigo-500 py-3 rounded-xl font-medium disabled:opacity-50"
               >
-                {isMasking ? "Anonymisation en cours..." : "Lancer le Masquage RGPD Local"}
+                {isMasking ? 'Simulation...' : 'Simuler une redaction ciblée'}
               </button>
-            </div>
+            </section>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
-              <div>
-                <h3 className="text-lg font-semibold mb-2 text-white flex items-center gap-2">
-                  <Shield className="w-5 h-5 text-emerald-400" /> Texte Anonymisé (Résultat RGPD)
-                </h3>
-                <p className="text-sm text-slate-400 mb-4">Les PII (Noms, Emails, Téléphones) sont automatiquement charriés et masqués.</p>
-                <div className="w-full bg-slate-800/80 border border-slate-700 rounded-xl p-4 text-emerald-300 font-mono text-sm min-h-[148px] whitespace-pre-wrap">
-                  {maskedText || "En attente de traitement..."}
-                </div>
-              </div>
-              <div className="mt-4 flex items-center gap-2 text-xs text-slate-400">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Moteur Python local 100% conforme RGPD actif.
-              </div>
-            </div>
+            <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                <Shield className="w-5 h-5 text-emerald-400" /> Résultat de démonstration
+              </h3>
+              <p className="text-sm text-slate-400 my-3">
+                Masquage local de chaînes e-mail/téléphone reconnues. Ce résultat n'est pas une anonymisation exhaustive
+                et ne constitue pas une garantie de conformité RGPD.
+              </p>
+              <pre className="min-h-40 whitespace-pre-wrap break-words rounded-xl border border-slate-700 bg-slate-800/80 p-4 text-sm font-mono text-emerald-300">
+                {maskedText || 'En attente de simulation...'}
+              </pre>
+            </section>
           </div>
         )}
 
-        {/* Agent Trainer Tab */}
         {activeTab === 'chat' && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 h-[75vh] flex flex-col justify-between">
-            <h3 className="text-lg font-semibold mb-4 text-white">Agent Trainer (Commandes en Langage Naturel)</h3>
-            <div className="flex-1 overflow-y-auto space-y-4 pr-4 mb-4">
-              {chatLogs.map((log, idx) => (
-                <div key={idx} className={`flex ${log.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`max-w-xl p-4 rounded-2xl text-sm ${log.sender === 'user' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'bg-slate-800 text-slate-200 border border-slate-700'}`}>
-                    {log.text}
-                  </div>
-                </div>
-              ))}
+          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6">
+            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+              <Terminal className="w-5 h-5 text-indigo-400" /> Copilote IA — à intégrer
+            </h3>
+            <p className="text-sm text-slate-400 mt-2">
+              Le copilote conversationnel et son registre d'outils ne sont pas encore connectés. Aucun message ne déclenche
+              d'entraînement automatique ni d'action implicite.
+            </p>
+            <div className="mt-5 rounded-xl border border-slate-700 bg-slate-800/50 p-4 flex gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <p className="text-sm text-slate-300">
+                Le fine-tuning actuel n'est pas encore une chaîne de production validée. Les métriques simulées historiques
+                ne sont pas affichées dans ce tableau de bord.
+              </p>
             </div>
-            <form onSubmit={handleSendChat} className="flex gap-2">
-              <input 
-                type="text" 
-                value={chatMessage} 
-                onChange={(e) => setChatMessage(e.target.value)} 
-                placeholder="Ex: Entraîne un modèle Llama sur le dataset RAG technique..." 
-                className="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 focus:outline-none focus:border-indigo-500 text-sm"
-              />
-              <button type="submit" className="bg-indigo-600 hover:bg-indigo-500 px-6 py-3 rounded-xl font-medium flex items-center gap-2 transition shadow-lg shadow-indigo-600/20">
-                <Send className="w-5 h-5" /> Envoyer
-              </button>
-            </form>
-          </div>
+          </section>
         )}
       </main>
+    </div>
+  );
+}
+
+function MetricCard({ label, value }) {
+  return (
+    <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl">
+      <h3 className="text-slate-400 text-sm font-medium mb-2">{label}</h3>
+      <p className="text-2xl font-bold text-indigo-300">{value}</p>
     </div>
   );
 }

@@ -11,9 +11,9 @@ Avant tout usage avec des données sensibles ou des utilisateurs non fiables :
 - déployer derrière TLS et un pare-feu adapté ;
 - conserver H2, Ollama, Qdrant et les répertoires de datasets hors de tout accès public.
 
-Le frontend React ne dispose pas encore du parcours de connexion OIDC/PKCE. En profil OIDC, il doit donc être considéré comme non intégré tant que le client ne sait pas obtenir et transmettre un access token valide.
+Le frontend React dispose désormais d'un flux Authorization Code + PKCE configurable avec `oidc-client-ts`. Il doit être configuré avec un client SPA public et une audience API valide ; aucune clé secrète ne doit être placée dans les variables `VITE_*`. La qualification réelle du fournisseur d'identité, de ses audiences et du renouvellement de session reste à effectuer dans chaque déploiement.
 
-Les anciens projets dont le propriétaire n'est pas renseigné restent inaccessibles via l'API OIDC jusqu'à une opération de rattachement contrôlée. Les fonctions de collaboration, invitations et rôles métier avancés ne sont pas encore livrées.
+Les anciens projets dont le propriétaire n'est pas renseigné restent inaccessibles via l'API OIDC jusqu'à une opération de rattachement contrôlée. Les fonctions de collaboration, invitations et rôles métier avancés ne sont pas encore livrées. Une configuration frontend OIDC partielle échoue désormais de manière fermée au lieu de basculer en mode local.
 
 Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) pour les variables de configuration et les limites détaillées.
 
