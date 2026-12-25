@@ -98,6 +98,29 @@ class ProjectSecurityIntegrationTest {
         mockMvc.perform(get("/api/projects/{projectId}/datasets", projectId)
                         .with(jwt().jwt(token -> token.subject("alice"))))
                 .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/projects/{projectId}/rag-search", projectId)
+                        .with(jwt().jwt(token -> token.subject("bob")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "query": "Données internes",
+                                  "limit": 5
+                                }
+                                """))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/api/projects/{projectId}/rag-search", projectId)
+                        .with(jwt().jwt(token -> token.subject("alice")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "query": "Données internes",
+                                  "limit": 5
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hits.length()").value(0));
     }
 
     private String createProject(String subject) throws Exception {

@@ -27,6 +27,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
 - [Redaction ciblée et revue humaine v0.1](docs/DATASET_REDACTION_REVIEW_v0.1.md)
 - [Dataset Studio React v0.1](docs/DATASET_STUDIO_FRONTEND_v0.1.md)
+- [Moteur RAG local v0.1](docs/LOCAL_RAG_ENGINE_v0.1.md)
 - [Sécurité OIDC et isolation des projets](docs/SECURITY_OIDC.md)
 - [Licences des dépendances frontend](frontend/THIRD_PARTY_NOTICES.md)
 
@@ -110,7 +111,8 @@ La CI exécute les vérifications Maven, le build frontend et les tests Python.
 - Connexion OIDC configurable avec Authorization Code + PKCE, conservation de session dans `sessionStorage` et transmission du bearer token au backend.
 - Consultation et création de projets via `/api/projects` ; en profil OIDC, le backend ne retourne que les projets appartenant au sujet authentifié.
 - Dataset Studio connecté : import, versions immuables, téléchargement protégé, profilage asynchrone, redaction ciblée et revue humaine.
-- Les vues fine-tuning, RAG et copilote restent des emplacements de prototype tant que leurs pipelines réels ne sont pas livrés. Les anciennes métriques d'entraînement simulées ne sont pas présentées comme des résultats réels.
+- Premier RAG local : embeddings Ollama, index vectoriel Qdrant, recherche par projet et passages avec références de source. Il s'agit de retrieval ; la génération d'une réponse par LLM reste à livrer.
+- Les vues fine-tuning et copilote restent des emplacements de prototype tant que leurs pipelines réels ne sont pas livrés. Les anciennes métriques d'entraînement simulées ne sont pas présentées comme des résultats réels.
 
 ## Registres locaux disponibles dans le prototype
 

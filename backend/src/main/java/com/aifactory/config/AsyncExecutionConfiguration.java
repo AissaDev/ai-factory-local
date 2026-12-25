@@ -23,6 +23,18 @@ public class AsyncExecutionConfiguration {
         return executor;
     }
 
+    @Bean(name = "ragIndexExecutor")
+    public Executor ragIndexExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(10);
+        executor.setThreadNamePrefix("rag-index-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        return executor;
+    }
+
     @Bean(name = "datasetPreparationExecutor")
     public Executor datasetPreparationExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
