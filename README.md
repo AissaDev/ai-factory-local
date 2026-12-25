@@ -76,9 +76,20 @@ npm ci
 npm run dev
 ```
 
+### Moteur Python local
+
+Installer les dépendances légères requises pour le profilage PDF :
+
+```bash
+python -m pip install -r ai-engine/requirements-core.txt
+```
+
+Le backend lance le script fixe `ai-engine/scripts/profile_dataset.py` via l'exécutable défini par `AIFACTORY_PYTHON_EXECUTABLE`. Depuis le dossier `backend/`, le chemin par défaut `../ai-engine/scripts` est valide. Le délai de profilage est configurable avec `AIFACTORY_DATASET_PROFILE_TIMEOUT_SECONDS`.
+
 ### Tests Python disponibles
 
 ```bash
+python -m pip install -r ai-engine/requirements-core.txt
 python -m compileall -q ai-engine
 python -m unittest discover -s ai-engine/tests -p "test_*.py" -v
 ```
@@ -92,6 +103,7 @@ La CI exécute les vérifications Maven, le build frontend et les tests Python.
 - Profilage asynchrone local de ces six formats, avec rapport structurel et détection heuristique indicative d'e-mails/téléphones (sans exposer les valeurs sources).
 - Catalogue de références de modèles Hugging Face, Ollama et répertoires locaux. Le statut REGISTERED ne confirme pas encore le téléchargement ou la disponibilité du modèle.
 - Création d'une ProductionRun uniquement avec des ressources dataset/modèle enregistrées dans le même projet.
+- Demande asynchrone de profilage local via `POST /api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/profile`, puis lecture du rapport via `GET /api/projects/{projectId}/dataset-analyses/{analysisId}`.
 
 Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Le rapport de profilage est persisté sous forme d'analyse asynchrone. La détection PII est heuristique et n'est pas une anonymisation. Les limites et endpoints sont documentés dans les guides du registre et du moteur de profilage.
 
