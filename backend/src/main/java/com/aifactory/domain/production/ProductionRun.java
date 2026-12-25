@@ -1,5 +1,7 @@
 package com.aifactory.domain.production;
 
+import com.aifactory.domain.dataset.DatasetVersion;
+import com.aifactory.domain.model.BaseModelReference;
 import com.aifactory.domain.project.AIProject;
 import com.aifactory.domain.project.DataClassification;
 import com.aifactory.domain.project.TeacherDataPolicy;
@@ -48,11 +50,13 @@ public class ProductionRun {
     @Column(nullable = false, length = 32)
     private ProductionStatus status;
 
-    @Column(name = "dataset_version_id")
-    private UUID datasetVersionId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dataset_version_id")
+    private DatasetVersion datasetVersion;
 
-    @Column(name = "base_model_reference", length = 500)
-    private String baseModelReference;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "base_model_id")
+    private BaseModelReference baseModel;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "teacher_data_policy", nullable = false, length = 32)
@@ -77,8 +81,8 @@ public class ProductionRun {
             String name,
             String objective,
             ProductionStrategy requestedStrategy,
-            UUID datasetVersionId,
-            String baseModelReference,
+            DatasetVersion datasetVersion,
+            BaseModelReference baseModel,
             TeacherDataPolicy teacherDataPolicy,
             DataClassification dataClassification
     ) {
@@ -87,8 +91,8 @@ public class ProductionRun {
         this.objective = objective;
         this.requestedStrategy = requestedStrategy;
         this.status = ProductionStatus.DRAFT;
-        this.datasetVersionId = datasetVersionId;
-        this.baseModelReference = baseModelReference;
+        this.datasetVersion = datasetVersion;
+        this.baseModel = baseModel;
         this.teacherDataPolicy = teacherDataPolicy;
         this.dataClassification = dataClassification;
     }
@@ -98,8 +102,8 @@ public class ProductionRun {
             String name,
             String objective,
             ProductionStrategy requestedStrategy,
-            UUID datasetVersionId,
-            String baseModelReference,
+            DatasetVersion datasetVersion,
+            BaseModelReference baseModel,
             TeacherDataPolicy teacherDataPolicy,
             DataClassification dataClassification
     ) {
@@ -108,8 +112,8 @@ public class ProductionRun {
                 name,
                 objective,
                 requestedStrategy,
-                datasetVersionId,
-                baseModelReference,
+                datasetVersion,
+                baseModel,
                 teacherDataPolicy,
                 dataClassification
         );
