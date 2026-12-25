@@ -34,7 +34,7 @@ public class RagIndexWorker {
 
     @Async("ragIndexExecutor")
     public void execute(UUID indexId) {
-        RagIndex index = indexRepository.findWithReferencesById(indexId).orElse(null);
+        RagIndex index = indexRepository.findById(indexId).orElse(null);
         if (index == null || index.getStatus() != RagIndexStatus.QUEUED) {
             return;
         }
