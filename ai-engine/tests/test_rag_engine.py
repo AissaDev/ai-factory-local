@@ -4,11 +4,15 @@ import json
 import os
 import tempfile
 import threading
+import sys
 import unittest
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
 
 from rag_engine import (
     RagEngineError,
