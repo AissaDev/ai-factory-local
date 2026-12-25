@@ -1,0 +1,12 @@
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${AIFACTORY_OIDC_ISSUER_URI}
+
+aifactory:
+  security:
+    project-ownership-enabled: true
+    oidc:
+      audience: ${AIFACTORY_OIDC_AUDIENCE}
