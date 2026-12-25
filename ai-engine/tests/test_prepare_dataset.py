@@ -59,10 +59,10 @@ class DatasetPreparationTests(unittest.TestCase):
         summary = prepare_dataset(source, output)
         transformed = json.loads(output.read_text(encoding="utf-8"))
 
-        self.assertIn("alice@example.com", transformed)
-        self.assertEqual(transformed["alice@example.com"]["contact"], "[EMAIL_REDACTED]")
-        self.assertEqual(transformed["alice@example.com"]["phone"], "[PHONE_REDACTED]")
-        self.assertEqual(summary["replacedEmailOccurrences"], 1)
+        self.assertIn("[EMAIL_REDACTED]", transformed)
+        self.assertEqual(transformed["[EMAIL_REDACTED]"]["contact"], "[EMAIL_REDACTED]")
+        self.assertEqual(transformed["[EMAIL_REDACTED]"]["phone"], "[PHONE_REDACTED]")
+        self.assertEqual(summary["replacedEmailOccurrences"], 2)
         self.assertEqual(summary["replacedFrenchPhoneOccurrences"], 1)
 
     def test_redacts_jsonl_without_losing_blank_lines(self):
