@@ -127,12 +127,17 @@ def profile_object_records(records: list[Any]) -> tuple[dict[str, Any], int, int
     if not records:
         return {"recordCount": 0, "columnCount": 0, "columns": []}, 0, 0
     if not all(isinstance(record, dict) for record in records):
+        emails = phones = 0
+        for record in records:
+            text = record if isinstance(record, str) else json.dumps(record, ensure_ascii=False)
+            emails += len(EMAIL_RE.findall(text))
+            phones += len(FRENCH_PHONE_RE.findall(text))
         return {
             "recordCount": len(records),
             "columnCount": 0,
             "columns": [],
             "recordType": "mixed" if len({infer_value_type(item) for item in records}) > 1 else infer_value_type(records[0]),
-        }, 0, 0
+        }, emails, phones
 
     accumulators: dict[str, ColumnAccumulator] = {}
     emails = phones = 0
