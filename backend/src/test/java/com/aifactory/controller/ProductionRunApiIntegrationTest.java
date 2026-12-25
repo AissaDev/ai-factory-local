@@ -101,7 +101,8 @@ class ProductionRunApiIntegrationTest {
         String projectId = createProject();
 
         MvcResult result = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
-                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n")))
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset de test"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.name").value("Dataset de test"))
                 .andExpect(jsonPath("$.latestVersion.versionNumber").value(1))
@@ -119,7 +120,7 @@ class ProductionRunApiIntegrationTest {
     @Test
     void shouldCreateNewDatasetVersionWithoutOverwritingPreviousVersion() throws Exception {
         String projectId = createProject();
-        String datasetId = createDataset(projectId, "INTERNAL");
+        String datasetId = createDatasetId(projectId, "INTERNAL");
 
         mockMvc.perform(multipart(
                         "/api/projects/{projectId}/datasets/{datasetId}/versions",
@@ -496,6 +497,19 @@ class ProductionRunApiIntegrationTest {
 
         return objectMapper.readTree(result.getResponse().getContentAsString())
                 .get("latestVersion")
+                .get("id")
+                .asText();
+    }
+
+    private String createDatasetId(String projectId, String classification) throws Exception {
+        MvcResult result = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(csvFile("faq.csv", "question,answer\nQ1,A1\n"))
+                        .param("name", "Dataset de test")
+                        .param("dataClassification", classification))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readTree(result.getResponse().getContentAsString())
                 .get("id")
                 .asText();
     }
