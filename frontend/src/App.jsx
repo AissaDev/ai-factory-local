@@ -122,14 +122,17 @@ export default function App() {
           </p>
           {auth.error && (
             <p role="alert" className="text-sm text-rose-300 mb-4">
-              Échec de l'authentification : {auth.error.message}
+              {auth.configurationError
+                ? auth.error.message
+                : `Échec de l'authentification : ${auth.error.message}`}
             </p>
           )}
           <button
             onClick={() => auth.signIn()}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 px-4 py-3 rounded-xl font-medium"
+            disabled={auth.configurationError}
+            className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-3 rounded-xl font-medium"
           >
-            Se connecter
+            {auth.configurationError ? 'Configuration requise' : 'Se connecter'}
           </button>
           <p className="text-xs text-slate-500 mt-5">
             Les jetons sont conservés dans le stockage de session du navigateur. Le backend contrôle les droits d'accès.
