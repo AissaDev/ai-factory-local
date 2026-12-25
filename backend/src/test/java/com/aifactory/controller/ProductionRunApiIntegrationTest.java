@@ -133,6 +133,26 @@ class ProductionRunApiIntegrationTest {
                 .andExpect(jsonPath("$.baseModelReference").value(Matchers.nullValue()));
     }
 
+
+    @Test
+    void shouldAllowAutoStrategyToStartFromBaseModelOnly() throws Exception {
+        String projectId = createProject();
+
+        mockMvc.perform(post("/api/projects/{projectId}/production-runs", projectId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Diagnostic modèle",
+                                  "objective": "Évaluer le modèle avant de sélectionner un dataset",
+                                  "requestedStrategy": "AUTO",
+                                  "baseModelReference": "hf://org/base-model"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.requestedStrategy").value("AUTO"))
+                .andExpect(jsonPath("$.baseModelReference").value("hf://org/base-model"));
+    }
+
     @Test
     void shouldRejectExplicitFineTuningWithoutDatasetOrBaseModel() throws Exception {
         String projectId = createProject();
