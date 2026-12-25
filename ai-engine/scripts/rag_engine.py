@@ -31,6 +31,7 @@ EMBED_BATCH_SIZE = 12
 UPSERT_BATCH_SIZE = 48
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024
 MAX_QUERY_LENGTH = 4_000
+MAX_ANSWER_CHARS = 8_000
 SUPPORTED_EXTENSIONS = {".csv", ".json", ".jsonl", ".txt", ".md", ".pdf"}
 
 
@@ -504,8 +505,14 @@ def ollama_grounded_answer(
         raise RagEngineError("La réponse structurée du modèle est invalide.")
     answer = generated.get("answer")
     citations = generated.get("citations")
-    if not isinstance(answer, str) or not answer.strip() or not isinstance(citations, list):
-        raise RagEngineError("La réponse structurée du modèle ne respecte pas le schéma.")
+    if (
+        not isinstance(answer, str)
+        or not answer.strip()
+        or len(answer) > MAX_ANSWER_CHARS
+        or not isinstance(citations, list)
+        or len(citations) > len(sources)
+    ):
+        raise RagEngineError("La réponse structurée du modèle ne respecte pas les limites autorisées.")
 
     source_by_id = {source["id"]: source for source in sources}
     if any(not isinstance(item, str) or item not in source_by_id for item in citations):
