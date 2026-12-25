@@ -6,7 +6,10 @@ import com.aifactory.domain.project.AIProject;
 import com.aifactory.domain.project.DataClassification;
 import com.aifactory.domain.project.TeacherDataPolicy;
 import com.aifactory.repository.project.AIProjectRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -19,9 +22,14 @@ import java.util.UUID;
 public class ProjectService {
 
     private final AIProjectRepository projectRepository;
+    private final boolean ownershipEnabled;
 
-    public ProjectService(AIProjectRepository projectRepository) {
+    public ProjectService(
+            AIProjectRepository projectRepository,
+            @Value("${aifactory.security.project-ownership-enabled:false}") boolean ownershipEnabled
+    ) {
         this.projectRepository = projectRepository;
+        this.ownershipEnabled = ownershipEnabled;
     }
 
     public ProjectResponse create(CreateProjectRequest request) {
@@ -43,7 +51,8 @@ public class ProjectService {
                 request.name().trim(),
                 request.description() == null ? null : request.description().trim(),
                 teacherPolicy,
-                classification
+                classification,
+                currentOwnerSubject()
         );
 
         return ProjectResponse.from(projectRepository.save(project));
@@ -51,20 +60,35 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> findAll() {
-        return projectRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(ProjectResponse::from)
-                .toList();
+        List<AIProject> projects = ownershipEnabled
+                ? projectRepository.findAllByOwnerSubjectOrderByCreatedAtDesc(currentOwnerSubject())
+                : projectRepository.findAllByOrderByCreatedAtDesc();
+        return projects.stream().map(ProjectResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
     public ProjectResponse findById(UUID projectId) {
-        return projectRepository.findById(projectId)
-                .map(ProjectResponse::from)
+        var project = ownershipEnabled
+                ? projectRepository.findByIdAndOwnerSubject(projectId, currentOwnerSubject())
+                : projectRepository.findById(projectId);
+        return project.map(ProjectResponse::from)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Projet introuvable : " + projectId
                 ));
+    }
+
+    private String currentOwnerSubject() {
+        if (!ownershipEnabled) {
+            return null;
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication.getName() == null || authentication.getName().isBlank()
+                || "anonymousUser".equals(authentication.getPrincipal())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentification OIDC requise.");
+        }
+        return authentication.getName();
     }
 
     public static boolean isRestricted(DataClassification classification) {

@@ -1,7 +1,11 @@
 server:
   port: 8080
+  # The unauthenticated local profile must never listen on a public interface by default.
+  address: ${AIFACTORY_BIND_ADDRESS:127.0.0.1}
 
 spring:
+  profiles:
+    default: local
   application:
     name: ai-factory-backend
   datasource:
@@ -17,7 +21,7 @@ spring:
     open-in-view: false
   h2:
     console:
-      enabled: ${AIFACTORY_H2_CONSOLE_ENABLED:true}
+      enabled: ${AIFACTORY_H2_CONSOLE_ENABLED:false}
       path: /h2-console
   servlet:
     multipart:
@@ -40,6 +44,10 @@ mcp:
 aifactory:
   storage:
     datasets-path: ${AIFACTORY_DATASETS_PATH:./data/datasets}
+  security:
+    project-ownership-enabled: false
+    cors:
+      allowed-origins: ${AIFACTORY_CORS_ALLOWED_ORIGINS:http://localhost:5173}
   ai-engine:
     python-executable: ${AIFACTORY_PYTHON_EXECUTABLE:python}
     scripts-path: ${AIFACTORY_AI_ENGINE_SCRIPTS_PATH:../ai-engine/scripts}
