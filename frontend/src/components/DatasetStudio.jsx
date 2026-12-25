@@ -635,12 +635,20 @@ export default function DatasetStudio({
                 ) : (
                   <div className="space-y-2">
                     {versionsNewestFirst.map((version) => (
-                      <div key={version.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-700 p-3">
-                        <div className="min-w-0">
+                      <div
+                        key={version.id}
+                        className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 ${selectedVersionNumber === version.versionNumber ? 'border-indigo-500 bg-indigo-500/5' : 'border-slate-700'}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedVersionNumber(version.versionNumber)}
+                          className="min-w-0 text-left"
+                        >
                           <p className="text-sm font-medium text-white">v{version.versionNumber} · {version.originalFileName}</p>
                           <p className="text-xs text-slate-500">{formatBytes(version.fileSizeBytes)} · {version.kind} · SHA-256 {version.sha256?.slice(0, 12)}…</p>
                           {version.kind === 'PREPARED' && <StatusPill status={version.reviewStatus} />}
-                        </div>
+                          {selectedVersionNumber === version.versionNumber && <span className="text-xs text-indigo-300">Version active</span>}
+                        </button>
                         <button
                           onClick={() => handleDownload(version)}
                           className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 hover:bg-slate-800"
