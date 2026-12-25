@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
@@ -95,6 +96,18 @@ public class DatasetFileStorage {
                     exception
             );
         }
+    }
+
+    public Path resolveForRead(String storageKey) {
+        Path target = resolveStorageKey(storageKey);
+        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(target)
+                || !Files.isReadable(target)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Le fichier du dataset n'est pas disponible dans le stockage local."
+            );
+        }
+        return target;
     }
 
     public void delete(String storageKey) {
