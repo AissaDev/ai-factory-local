@@ -49,7 +49,7 @@ public class DatasetAnalysisWorker {
 
     @Async("datasetAnalysisExecutor")
     public void execute(UUID analysisId) {
-        DatasetAnalysis analysis = analysisRepository.findById(analysisId).orElse(null);
+        DatasetAnalysis analysis = analysisRepository.findWithDatasetVersionById(analysisId).orElse(null);
         if (analysis == null || analysis.getStatus() != DatasetAnalysisStatus.QUEUED) {
             return;
         }
@@ -92,9 +92,11 @@ public class DatasetAnalysisWorker {
 
             if (process.exitValue() != 0) {
                 String error = readLimitedText(stderrFile, 1_000);
-                markFailed(analysisId, error.isBlank()
-                        ? "Le moteur Python a terminé avec le code " + process.exitValue() + "."
-                        : error);
+                markFailed(
+                        analysisId,
+                        "Le moteur de profilage a rencontré une erreur (code " + process.exitValue()
+                                + "). Vérifiez le format et l'encodage du fichier."
+                );
                 return;
             }
 
