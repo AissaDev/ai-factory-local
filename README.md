@@ -76,9 +76,12 @@ mvn spring-boot:run
 
 ```bash
 cd frontend
+cp .env.example .env.local # sous PowerShell : Copy-Item .env.example .env.local
 npm ci
 npm run dev
 ```
+
+Laisser `VITE_OIDC_AUTHORITY` et `VITE_OIDC_CLIENT_ID` vides pour le développement local uniquement. Pour OIDC, les renseigner ensemble dans `.env.local` avec une application SPA publique configurée en Authorization Code + PKCE S256. Voir [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md). Ne jamais mettre de secret client dans une variable `VITE_*`.
 
 ### Moteur Python local
 
@@ -128,6 +131,6 @@ Cette licence ne s'étend pas automatiquement aux dépendances tierces, images d
 
 ## Statut de sécurité et limites de déploiement
 
-AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend ne possède pas encore le parcours de connexion OIDC/PKCE. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
+AI Factory Local est un prototype expérimental, pas encore une distribution de production sécurisée. Le backend propose un profil OIDC/JWT avec contrôle du propriétaire de projet ; le profil local par défaut reste sans authentification et est lié à 127.0.0.1. Le frontend inclut un client OIDC Authorization Code + PKCE configurable via `frontend/.env.local`. Consultez [docs/SECURITY_OIDC.md](docs/SECURITY_OIDC.md) pour configurer l'IdP, le client SPA, l'audience API et CORS avant toute exposition réseau. N'utilisez pas de données sensibles réelles sans autorisation et mesures adaptées.
 
 Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabilités et [CONTRIBUTING.md](CONTRIBUTING.md) pour les règles de contribution.
