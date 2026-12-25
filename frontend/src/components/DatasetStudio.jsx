@@ -195,6 +195,9 @@ export default function DatasetStudio({
     setPreparation(null);
     setPreparationError('');
     setReviewComment('');
+  }, [selectedDatasetId]);
+
+  useEffect(() => {
     if (selectedDatasetId) {
       loadVersions();
     } else {
