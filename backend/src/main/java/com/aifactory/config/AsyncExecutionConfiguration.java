@@ -20,7 +20,6 @@ public class AsyncExecutionConfiguration {
         executor.setThreadNamePrefix("dataset-analysis-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
-        executor.initialize();
         return executor;
     }
 }
