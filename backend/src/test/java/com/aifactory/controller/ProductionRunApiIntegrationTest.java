@@ -123,9 +123,8 @@ class ProductionRunApiIntegrationTest {
                 "INTERNAL"
         );
 
-        String datasetId = datasetVersionRepository.findById(UUID.fromString(sourceDatasetVersionId))
-                .orElseThrow()
-                .getDataset()
+        String datasetId = datasetRepository.findAllByProject_IdOrderByCreatedAtDesc(UUID.fromString(projectId))
+                .get(0)
                 .getId()
                 .toString();
 
