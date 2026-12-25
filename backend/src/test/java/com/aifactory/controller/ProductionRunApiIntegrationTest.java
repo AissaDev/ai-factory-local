@@ -111,7 +111,7 @@ class ProductionRunApiIntegrationTest {
         MvcResult created = mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
                         .file(csvFile(
                                 "customers.csv",
-                                "email,phone,age\\nalice@example.com,0612345678,32\\nbob@example.com,,41\\n"
+                                "email,phone,age\nalice@example.com,0612345678,32\nbob@example.com,,41\n"
                         ))
                         .param("name", "Clients à profiler"))
                 .andExpect(status().isCreated())
