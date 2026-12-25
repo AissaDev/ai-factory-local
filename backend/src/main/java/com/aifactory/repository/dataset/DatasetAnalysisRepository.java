@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.aifactory.domain.dataset.DatasetAnalysisStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +18,6 @@ public interface DatasetAnalysisRepository extends JpaRepository<DatasetAnalysis
     Optional<DatasetAnalysis> findWithDatasetVersionById(@Param("id") UUID id);
 
     List<DatasetAnalysis> findAllByDatasetVersion_IdOrderByCreatedAtDesc(UUID datasetVersionId);
+
+    List<DatasetAnalysis> findAllByStatusOrderByCreatedAtAsc(DatasetAnalysisStatus status);
 }
