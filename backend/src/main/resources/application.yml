@@ -44,3 +44,4 @@ aifactory:
     python-executable: ${AIFACTORY_PYTHON_EXECUTABLE:python}
     scripts-path: ${AIFACTORY_AI_ENGINE_SCRIPTS_PATH:../ai-engine/scripts}
     dataset-profile-timeout-seconds: ${AIFACTORY_DATASET_PROFILE_TIMEOUT_SECONDS:120}
+    dataset-preparation-timeout-seconds: ${AIFACTORY_DATASET_PREPARATION_TIMEOUT_SECONDS:120}

@@ -75,9 +75,7 @@ public class DatasetFileStorage {
                 );
             }
 
-            String contentType = file.getContentType() == null || file.getContentType().isBlank()
-                    ? SUPPORTED_EXTENSIONS.get(extension)
-                    : file.getContentType();
+            String contentType = SUPPORTED_EXTENSIONS.get(extension);
 
             return new StoredDatasetFile(
                     originalFileName,
@@ -98,6 +96,87 @@ public class DatasetFileStorage {
         }
     }
 
+
+    public StoredDatasetFile storeGenerated(
+            UUID projectId,
+            UUID versionId,
+            String originalFileName,
+            Path generatedFile
+    ) {
+        String safeName = safeFileName(originalFileName);
+        String extension = extensionOf(safeName);
+        if (generatedFile == null
+                || !Files.isRegularFile(generatedFile, LinkOption.NOFOLLOW_LINKS)
+                || Files.isSymbolicLink(generatedFile)
+                || !Files.isReadable(generatedFile)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Le fichier préparé n'est pas disponible."
+            );
+        }
+
+        try {
+            long sourceSize = Files.size(generatedFile);
+            if (sourceSize <= 0 || sourceSize > MAX_FILE_SIZE_BYTES) {
+                throw new ResponseStatusException(
+                        HttpStatus.PAYLOAD_TOO_LARGE,
+                        "Le fichier préparé est vide ou dépasse la limite de 50 Mo."
+                );
+            }
+
+            String storageKey = projectId + "/" + versionId + extension;
+            Path target = resolveStorageKey(storageKey);
+            Files.createDirectories(target.getParent());
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+
+            try (
+                    InputStream input = new DigestInputStream(Files.newInputStream(generatedFile), digest);
+                    OutputStream output = Files.newOutputStream(
+                            target,
+                            StandardOpenOption.CREATE_NEW,
+                            StandardOpenOption.WRITE
+                    )
+            ) {
+                input.transferTo(output);
+            }
+
+            long storedSize = Files.size(target);
+            if (storedSize != sourceSize) {
+                Files.deleteIfExists(target);
+                throw new IOException("La taille du fichier préparé a changé pendant sa copie.");
+            }
+
+            return new StoredDatasetFile(
+                    safeName,
+                    SUPPORTED_EXTENSIONS.get(extension),
+                    storedSize,
+                    HexFormat.of().formatHex(digest.digest()),
+                    storageKey
+            );
+        } catch (ResponseStatusException exception) {
+            throw exception;
+        } catch (IOException | NoSuchAlgorithmException exception) {
+            delete(projectId + "/" + versionId + extension);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Impossible de stocker le fichier préparé.",
+                    exception
+            );
+        }
+    }
+
+    public String redactedFileName(String originalFileName) {
+        String safeName = safeFileName(originalFileName);
+        String extension = extensionOf(safeName);
+        String stem = safeName.substring(0, safeName.length() - extension.length());
+        String result = stem + "-redacted" + extension;
+        if (result.length() > 255) {
+            result = stem.substring(0, Math.min(stem.length(), 255 - "-redacted".length() - extension.length()))
+                    + "-redacted" + extension;
+        }
+        return result;
+    }
+
     public Path resolveForRead(String storageKey) {
         Path target = resolveStorageKey(storageKey);
         if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(target)
@@ -108,6 +187,27 @@ public class DatasetFileStorage {
             );
         }
         return target;
+    }
+
+
+    public DownloadedDatasetFile openForRead(String storageKey, String originalFileName) {
+        Path file = resolveForRead(storageKey);
+        String safeName = safeFileName(originalFileName);
+        String contentType = SUPPORTED_EXTENSIONS.get(extensionOf(safeName));
+        try {
+            return new DownloadedDatasetFile(
+                    safeName,
+                    contentType,
+                    Files.size(file),
+                    Files.newInputStream(file)
+            );
+        } catch (IOException exception) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Le fichier du dataset n'est pas disponible dans le stockage local.",
+                    exception
+            );
+        }
     }
 
     public void delete(String storageKey) {
@@ -168,6 +268,14 @@ public class DatasetFileStorage {
             throw new IllegalArgumentException("Invalid dataset storage key.");
         }
         return resolved;
+    }
+
+    public record DownloadedDatasetFile(
+            String originalFileName,
+            String contentType,
+            long fileSizeBytes,
+            InputStream inputStream
+    ) {
     }
 
     public record StoredDatasetFile(

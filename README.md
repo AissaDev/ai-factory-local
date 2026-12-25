@@ -23,6 +23,7 @@ Le copilote conversationnel permet à l'utilisateur d'enrichir les données, d'o
 - [Contrat de développement autonome](AGENT_DEVELOPMENT_CONTRACT.md)
 - [Registre des datasets et modèles v0.1](docs/DATASET_AND_MODEL_REGISTRY_v0.1.md)
 - [Moteur de profilage local v0.1](docs/DATASET_PROFILE_ENGINE_v0.1.md)
+- [Redaction ciblée et revue humaine v0.1](docs/DATASET_REDACTION_REVIEW_v0.1.md)
 
 ## Architecture actuelle du monorepo
 
@@ -101,11 +102,12 @@ La CI exécute les vérifications Maven, le build frontend et les tests Python.
 - Projets et demandes de production persistés via l'API Spring Boot.
 - Import local de datasets CSV, JSON, JSONL, TXT, Markdown et PDF (50 Mo maximum), avec versions immuables et empreinte SHA-256.
 - Profilage asynchrone local de ces six formats, avec rapport structurel et détection heuristique indicative d'e-mails/téléphones (sans exposer les valeurs sources).
+- Redaction locale ciblée d'e-mails et de téléphones français dans CSV/JSON/JSONL/TXT/Markdown, avec version candidate séparée, revue humaine obligatoire et conservation de la classification.
 - Catalogue de références de modèles Hugging Face, Ollama et répertoires locaux. Le statut REGISTERED ne confirme pas encore le téléchargement ou la disponibilité du modèle.
 - Création d'une ProductionRun uniquement avec des ressources dataset/modèle enregistrées dans le même projet.
 - Demande asynchrone de profilage local via `POST /api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/profile`, puis lecture du rapport via `GET /api/projects/{projectId}/dataset-analyses/{analysisId}`.
 
-Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Le rapport de profilage est persisté sous forme d'analyse asynchrone. La détection PII est heuristique et n'est pas une anonymisation. Les limites et endpoints sont documentés dans les guides du registre et du moteur de profilage.
+Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut (variable `AIFACTORY_DATASETS_PATH`) et exclus du dépôt Git. Le rapport de profilage est persisté sous forme d'analyse asynchrone. La détection PII est heuristique et n'est pas une anonymisation. La redaction ciblée ne traite que deux catégories et ne réduit jamais automatiquement la classification du dataset. Les limites et endpoints sont documentés dans les guides du registre et du moteur de profilage.
 
 ## Données et confidentialité
 

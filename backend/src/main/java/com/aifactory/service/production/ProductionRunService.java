@@ -2,7 +2,9 @@ package com.aifactory.service.production;
 
 import com.aifactory.api.production.CreateProductionRunRequest;
 import com.aifactory.api.production.ProductionRunResponse;
+import com.aifactory.domain.dataset.DatasetReviewStatus;
 import com.aifactory.domain.dataset.DatasetVersion;
+import com.aifactory.domain.dataset.DatasetVersionKind;
 import com.aifactory.domain.model.BaseModelReference;
 import com.aifactory.domain.production.ProductionRun;
 import com.aifactory.domain.production.ProductionStrategy;
@@ -57,6 +59,7 @@ public class ProductionRunService {
         BaseModelReference baseModel = resolveBaseModel(projectId, request.baseModelReference());
 
         validateInputs(strategy, datasetVersion, baseModel);
+        validatePreparedDatasetReview(datasetVersion);
 
         DataClassification minimumClassification = project.getDefaultDataClassification();
         if (datasetVersion != null
@@ -143,6 +146,17 @@ public class ProductionRunService {
                         HttpStatus.NOT_FOUND,
                         "Modèle de base non enregistré dans ce projet."
                 ));
+    }
+
+    private void validatePreparedDatasetReview(DatasetVersion datasetVersion) {
+        if (datasetVersion != null
+                && datasetVersion.getKind() == DatasetVersionKind.PREPARED
+                && datasetVersion.getReviewStatus() != DatasetReviewStatus.APPROVED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Une version préparée doit être approuvée manuellement avant de servir à une production."
+            );
+        }
     }
 
     private void validateInputs(
