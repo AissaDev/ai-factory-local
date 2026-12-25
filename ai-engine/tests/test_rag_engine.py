@@ -91,6 +91,7 @@ class FakeLocalServices(BaseHTTPRequestHandler):
                 message["content"] for message in payload.get("messages", [])
                 if message.get("role") == "system"
             )
+            FakeLocalServices.last_chat_system_prompt = system_message
             # Verify the system prompt explicitly treats indexed content as untrusted evidence.
             self._json(200, {
                 "model": payload["model"],
