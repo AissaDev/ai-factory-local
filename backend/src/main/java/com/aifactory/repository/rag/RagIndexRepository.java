@@ -11,10 +11,10 @@ import java.util.UUID;
 
 public interface RagIndexRepository extends JpaRepository<RagIndex, UUID> {
 
-    @EntityGraph(attributePaths = {"project", "datasetVersion"})
+    @EntityGraph(attributePaths = {"project", "datasetVersion", "datasetVersion.dataset"})
     Optional<RagIndex> findWithReferencesById(UUID id);
 
-    @EntityGraph(attributePaths = {"datasetVersion"})
+    @EntityGraph(attributePaths = {"datasetVersion", "datasetVersion.dataset"})
     List<RagIndex> findAllByProject_IdAndEmbeddingModelAndStatusOrderByCreatedAtDesc(
             UUID projectId,
             String embeddingModel,
@@ -22,6 +22,8 @@ public interface RagIndexRepository extends JpaRepository<RagIndex, UUID> {
     );
 
     List<RagIndex> findAllByDatasetVersion_IdOrderByCreatedAtDesc(UUID datasetVersionId);
+
+    List<RagIndex> findAllByStatusOrderByCreatedAtAsc(RagIndexStatus status);
 
     Optional<RagIndex> findByIdAndProject_Id(UUID id, UUID projectId);
 }
