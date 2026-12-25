@@ -1,7 +1,11 @@
 import json
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
 
 from profile_dataset import DatasetProfileError, profile_dataset
 
