@@ -45,6 +45,7 @@ public class AIProject {
     private Instant updatedAt;
 
     @Version
+    @Column(name = "entity_version")
     private Long version;
 
     private AIProject(
