@@ -5,7 +5,12 @@ import { WebStorageStateStore } from 'oidc-client-ts';
 const authority = import.meta.env.VITE_OIDC_AUTHORITY?.trim();
 const clientId = import.meta.env.VITE_OIDC_CLIENT_ID?.trim();
 
-export const oidcEnabled = Boolean(authority && clientId);
+const authorityConfigured = Boolean(authority);
+const clientIdConfigured = Boolean(clientId);
+const oidcConfigurationError = authorityConfigured !== clientIdConfigured;
+
+// A partially configured OIDC client must fail closed, never fall back to local mode.
+export const oidcEnabled = authorityConfigured || clientIdConfigured;
 
 const localDevelopmentAuth = {
   oidcEnabled: false,
@@ -15,6 +20,7 @@ const localDevelopmentAuth = {
   accessToken: null,
   profile: null,
   error: null,
+  configurationError: false,
   signIn: () => {},
   signOut: () => {},
 };
@@ -32,6 +38,7 @@ function OidcBridge({ children }) {
     accessToken: auth.user?.access_token ?? null,
     profile: auth.user?.profile ?? null,
     error: auth.error ?? null,
+    configurationError: false,
     signIn: () => auth.signinRedirect(),
     signOut: () => auth.signoutRedirect(),
   }), [
@@ -78,6 +85,23 @@ function createOidcSettings() {
 }
 
 export function AppAuthProvider({ children }) {
+  if (oidcConfigurationError) {
+    const configurationState = {
+      ...localDevelopmentAuth,
+      oidcEnabled: true,
+      isAuthenticated: false,
+      configurationError: true,
+      error: new Error(
+        'VITE_OIDC_AUTHORITY et VITE_OIDC_CLIENT_ID doivent être configurés ensemble.',
+      ),
+    };
+    return (
+      <AuthContext.Provider value={configurationState}>
+        {children}
+      </AuthContext.Provider>
+    );
+  }
+
   if (!oidcEnabled) {
     return (
       <AuthContext.Provider value={localDevelopmentAuth}>
