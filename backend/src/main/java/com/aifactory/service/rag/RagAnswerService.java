@@ -30,7 +30,7 @@ public class RagAnswerService {
 
     private static final String ABSTENTION =
             "Je ne trouve pas cette information dans les documents indexés.";
-    private static final Pattern INLINE_CITATION = Pattern.compile("\\[(S\\d+)]");
+    private static final Pattern INLINE_CITATION = Pattern.compile("\\[(S\\d+)\\]");
 
     private final AIProjectRepository projectRepository;
     private final RagIndexRepository indexRepository;
