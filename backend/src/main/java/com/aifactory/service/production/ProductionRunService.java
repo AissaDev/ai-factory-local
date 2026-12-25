@@ -46,9 +46,10 @@ public class ProductionRunService {
         TeacherDataPolicy teacherPolicy = request.teacherDataPolicy() == null
                 ? project.getDefaultTeacherDataPolicy()
                 : request.teacherDataPolicy();
-        DataClassification classification = request.dataClassification() == null
-                ? project.getDefaultDataClassification()
-                : request.dataClassification();
+        DataClassification classification = resolveDataClassification(
+                project.getDefaultDataClassification(),
+                request.dataClassification()
+        );
 
         String modelReference = normalizeModelReference(request.baseModelReference());
         validateInputs(strategy, request.datasetVersionId(), modelReference);
@@ -118,6 +119,31 @@ public class ProductionRunService {
                     "Les stratégies FINE_TUNING, RAG et HYBRID exigent une référence de dataset et un modèle de base."
             );
         }
+    }
+
+    private DataClassification resolveDataClassification(
+            DataClassification projectClassification,
+            DataClassification requestedClassification
+    ) {
+        if (requestedClassification == null) {
+            return projectClassification;
+        }
+        if (classificationLevel(requestedClassification) < classificationLevel(projectClassification)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Une production ne peut pas réduire la classification de sécurité de son projet."
+            );
+        }
+        return requestedClassification;
+    }
+
+    private int classificationLevel(DataClassification classification) {
+        return switch (classification) {
+            case PUBLIC -> 0;
+            case INTERNAL -> 1;
+            case CONFIDENTIAL -> 2;
+            case RESTRICTED -> 3;
+        };
     }
 
     private void validateTeacherDataPolicy(
