@@ -104,6 +104,16 @@ class RagApiIntegrationTest {
 
         verify(worker).execute(indexId);
 
+        mockMvc.perform(post(
+                                "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}/rag-indexes",
+                                projectId,
+                                datasetId,
+                                1
+                        ))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").value(indexId.toString()));
+        verify(worker, org.mockito.Mockito.times(1)).execute(indexId);
+
         mockMvc.perform(get("/api/projects/{projectId}/rag-indexes/{indexId}", projectId, indexId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(indexId.toString()))
