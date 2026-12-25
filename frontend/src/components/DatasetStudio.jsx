@@ -59,6 +59,7 @@ export default function DatasetStudio({
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [datasetsError, setDatasetsError] = useState('');
   const [selectedDatasetId, setSelectedDatasetId] = useState('');
+  const [selectedVersionNumber, setSelectedVersionNumber] = useState(null);
   const [versions, setVersions] = useState([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [uploadName, setUploadName] = useState('');
@@ -82,7 +83,7 @@ export default function DatasetStudio({
   );
   const latestVersion = selectedDataset?.latestVersion || null;
   const selectedVersion = versions.find(
-    (version) => version.versionNumber === latestVersion?.versionNumber,
+    (version) => version.versionNumber === selectedVersionNumber,
   ) || latestVersion;
   const selectedExtension = selectedVersion?.originalFileName?.split('.').pop()?.toLowerCase() || '';
   const canRedact = Boolean(
@@ -90,6 +91,7 @@ export default function DatasetStudio({
       && SUPPORTED_REDACTION_FORMATS.has(selectedExtension)
       && (selectedVersion.kind !== 'PREPARED' || selectedVersion.reviewStatus === 'APPROVED'),
   );
+  const preparationAwaitingDecision = preparation?.status === 'READY_FOR_REVIEW';
   const redactionSummary = parseJson(preparation?.summaryJson);
 
   const loadDatasets = useCallback(async () => {
@@ -135,7 +137,9 @@ export default function DatasetStudio({
       );
       if (!response.ok) throw new Error(await readErrorMessage(response));
       const result = await response.json();
-      setVersions(Array.isArray(result) ? result : []);
+      const list = Array.isArray(result) ? result : [];
+      setVersions(list);
+      setSelectedVersionNumber(list[0]?.versionNumber ?? null);
     } catch (error) {
       setDatasetsError(error.message || 'Impossible de charger les versions du dataset.');
     } finally {
@@ -154,8 +158,17 @@ export default function DatasetStudio({
   }, [loadDatasets]);
 
   useEffect(() => {
-    if (selectedDatasetId) loadVersions();
-    else setVersions([]);
+    setAnalysis(null);
+    setAnalysisError('');
+    setPreparation(null);
+    setPreparationError('');
+    setReviewComment('');
+    if (selectedDatasetId) {
+      loadVersions();
+    } else {
+      setVersions([]);
+      setSelectedVersionNumber(null);
+    }
   }, [loadVersions, selectedDatasetId]);
 
   const pollAnalysis = useCallback(async () => {
@@ -219,6 +232,10 @@ export default function DatasetStudio({
   const handleUpload = async (event) => {
     event.preventDefault();
     if (!selectedProjectId || !uploadName.trim() || !uploadFile || uploading) return;
+    if (uploadFile.size > 50 * 1024 * 1024) {
+      setUploadError('La taille maximale autorisée est de 50 Mo.');
+      return;
+    }
     setUploading(true);
     setUploadError('');
     setUploadSuccess('');
@@ -498,7 +515,7 @@ export default function DatasetStudio({
                 </button>
                 <button
                   onClick={handleRedact}
-                  disabled={!canRedact || Boolean(preparation && !TERMINAL_PREPARATION_STATES.has(preparation.status))}
+                  disabled={!canRedact || preparationAwaitingDecision || Boolean(preparation && !TERMINAL_PREPARATION_STATES.has(preparation.status))}
                   title={!SUPPORTED_REDACTION_FORMATS.has(selectedExtension) ? 'PDF non pris en charge pour cette redaction' : ''}
                   className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
                 >
@@ -520,6 +537,7 @@ export default function DatasetStudio({
                         <ResultMetric label="Enregistrements" value={profileDetails.recordCount ?? profileDetails.lineCount ?? '—'} />
                         <ResultMetric label="Colonnes" value={profileDetails.columnCount ?? '—'} />
                         <ResultMetric label="E-mails détectés" value={piiDetection.emailOccurrences ?? 0} />
+                        <ResultMetric label="Téléphones détectés" value={piiDetection.frenchPhoneOccurrences ?? 0} />
                       </div>
                       <p className="text-xs text-slate-400">
                         Détection indicative : {piiDetection.method || 'méthode inconnue'}.
@@ -536,8 +554,8 @@ export default function DatasetStudio({
                                 <tr key={column.name} className="border-b border-slate-800 text-slate-300">
                                   <td className="py-2 pr-3">{column.name}</td>
                                   <td className="py-2 pr-3">{column.inferredType || column.aggregateType || '—'}</td>
-                                  <td className="py-2 pr-3">{column.emptyCount ?? '—'}</td>
-                                  <td className="py-2">{column.nonEmptyCount ?? '—'}</td>
+                                  <td className="py-2 pr-3">{column.emptyValues ?? '—'}</td>
+                                  <td className="py-2">{column.nonEmptyValues ?? '—'}</td>
                                 </tr>
                               ))}
                             </tbody>
