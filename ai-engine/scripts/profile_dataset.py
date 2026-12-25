@@ -13,9 +13,9 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-EMAIL_RE = re.compile(r"\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b")
-FRENCH_PHONE_RE = re.compile(r"(?:(?:\\+|00)33|0)\\s*[1-9](?:[\\s.-]*\\d{2}){4}")
-WORD_RE = re.compile(r"\\b[\\wÀ-ÿ'-]+\\b", re.UNICODE)
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+FRENCH_PHONE_RE = re.compile(r"(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}")
+WORD_RE = re.compile(r"\b[\wÀ-ÿ'-]+\b", re.UNICODE)
 SUPPORTED_FORMATS = {".csv", ".json", ".jsonl", ".txt", ".md", ".pdf"}
 
 
@@ -57,7 +57,7 @@ def infer_value_type(value: Any) -> str:
         return "object" if isinstance(value, dict) else "array"
     if isinstance(value, str):
         candidate = value.strip()
-        if re.fullmatch(r"0\\d+", candidate):
+        if re.fullmatch(r"0\d+", candidate):
             return "string"
         lowered = candidate.lower()
         if lowered in {"true", "false", "oui", "non"}:
