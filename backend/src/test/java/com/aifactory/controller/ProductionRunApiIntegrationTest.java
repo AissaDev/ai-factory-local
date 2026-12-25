@@ -118,15 +118,21 @@ class ProductionRunApiIntegrationTest {
     @Test
     void shouldCreateRedactedDatasetVersionAndRequireHumanApprovalBeforeProduction() throws Exception {
         String projectId = createProject();
-        String sourceDatasetVersionId = createDataset(
-                projectId,
-                "INTERNAL"
-        );
-
-        String datasetId = datasetRepository.findAllByProject_IdOrderByCreatedAtDesc(UUID.fromString(projectId))
-                .get(0)
-                .getId()
-                .toString();
+        MvcResult createdDataset = mockMvc.perform(multipart(
+                        "/api/projects/{projectId}/datasets",
+                        projectId
+                )
+                        .file(csvFile(
+                                "customers.csv",
+                                "email,phone,city\nalice@example.com,0612345678,Nantes\nbob@example.com,,Paris\n"
+                        ))
+                        .param("name", "Clients à préparer")
+                        .param("dataClassification", "INTERNAL"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode dataset = objectMapper.readTree(createdDataset.getResponse().getContentAsString());
+        String datasetId = dataset.get("id").asText();
+        String sourceDatasetVersionId = dataset.get("latestVersion").get("id").asText();
 
         registerModel(projectId);
 
