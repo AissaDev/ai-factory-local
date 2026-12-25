@@ -3,6 +3,7 @@ package com.aifactory.repository.dataset;
 import com.aifactory.domain.dataset.DatasetPreparation;
 import com.aifactory.domain.dataset.DatasetPreparationStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
