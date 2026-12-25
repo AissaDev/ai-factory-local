@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,6 +24,7 @@ import java.util.stream.Stream;
 @Component
 public class DatasetAnalysisWorker {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(DatasetAnalysisWorker.class);
     private static final long MAX_PROFILE_OUTPUT_BYTES = 2L * 1024 * 1024;
 
     private final DatasetAnalysisRepository analysisRepository;
@@ -54,11 +57,11 @@ public class DatasetAnalysisWorker {
             return;
         }
 
-        analysis.markRunning();
-        analysis = analysisRepository.save(analysis);
-
         Path temporaryDirectory = null;
         try {
+            analysis.markRunning();
+            analysis = analysisRepository.save(analysis);
+
             Path script = scriptsDirectory.resolve("profile_dataset.py").normalize();
             if (!script.startsWith(scriptsDirectory) || !Files.isRegularFile(script)) {
                 throw new IllegalStateException("Le script local de profilage est introuvable.");
@@ -85,17 +88,22 @@ public class DatasetAnalysisWorker {
                 process.destroy();
                 if (!process.waitFor(2, TimeUnit.SECONDS)) {
                     process.destroyForcibly();
+                    process.waitFor(2, TimeUnit.SECONDS);
                 }
                 markTimedOut(analysisId);
                 return;
             }
 
             if (process.exitValue() != 0) {
-                String error = readLimitedText(stderrFile, 1_000);
+                LOGGER.warn(
+                        "Dataset profile worker {} exited with code {}: {}",
+                        analysisId,
+                        process.exitValue(),
+                        readLimitedText(stderrFile, 1_000)
+                );
                 markFailed(
                         analysisId,
-                        "Le moteur de profilage a rencontré une erreur (code " + process.exitValue()
-                                + "). Vérifiez le format et l'encodage du fichier."
+                        "Le moteur de profilage a rencontré une erreur. Vérifiez le format et l'encodage du fichier."
                 );
                 return;
             }
@@ -120,9 +128,11 @@ public class DatasetAnalysisWorker {
             analysisRepository.save(completed);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            LOGGER.warn("Dataset profile worker {} was interrupted", analysisId);
             markFailed(analysisId, "Le traitement a été interrompu.");
         } catch (Exception exception) {
-            markFailed(analysisId, safeErrorMessage(exception));
+            LOGGER.error("Dataset profile worker {} failed", analysisId, exception);
+            markFailed(analysisId, "Le profilage local a échoué. Vérifiez la configuration du moteur et les journaux techniques.");
         } finally {
             deleteTemporaryDirectory(temporaryDirectory);
         }
@@ -140,15 +150,6 @@ public class DatasetAnalysisWorker {
             analysis.markTimedOut();
             analysisRepository.save(analysis);
         });
-    }
-
-    private String safeErrorMessage(Exception exception) {
-        String message = exception.getMessage();
-        if (message == null || message.isBlank()) {
-            return "Le profilage du dataset a échoué.";
-        }
-        String sanitized = message.replaceAll("[\\r\\n\\t]+", " ").trim();
-        return sanitized.length() > 1_000 ? sanitized.substring(0, 1_000) : sanitized;
     }
 
     private String readLimitedText(Path path, int maxLength) throws IOException {
