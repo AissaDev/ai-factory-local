@@ -35,7 +35,7 @@ public class DatasetAnalysis {
     @Column(nullable = false, length = 24)
     private DatasetAnalysisStatus status;
 
-    @Column(name = "profile_json", columnDefinition = "CLOB")
+    @Column(name = "profile_json", columnDefinition = "TEXT")
     private String profileJson;
 
     @Column(name = "error_message", length = 1_000)
