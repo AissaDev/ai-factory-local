@@ -137,6 +137,26 @@ public class DatasetService {
                 ));
     }
 
+    @Transactional(readOnly = true)
+    public DatasetFileStorage.DownloadedDatasetFile downloadVersion(
+            UUID projectId,
+            UUID datasetId,
+            int versionNumber
+    ) {
+        datasetRepository.findByIdAndProject_Id(datasetId, projectId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Dataset introuvable pour ce projet."
+                ));
+
+        DatasetVersion version = datasetVersionRepository.findByDataset_IdAndVersionNumber(datasetId, versionNumber)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Version de dataset introuvable."
+                ));
+        return fileStorage.openForRead(version.getStorageKey(), version.getOriginalFileName());
+    }
+
     private DatasetVersionResponse saveVersion(Dataset dataset, int versionNumber, MultipartFile file) {
         UUID versionId = UUID.randomUUID();
         DatasetFileStorage.StoredDatasetFile storedFile = fileStorage.store(
