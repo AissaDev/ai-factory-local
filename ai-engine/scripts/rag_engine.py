@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import ipaddress
 import json
 import math
 import os
@@ -43,6 +44,18 @@ def service_base_url(value: str, name: str) -> str:
         raise RagEngineError(f"{name} doit être une URL HTTP(S) valide.")
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise RagEngineError(f"{name} ne doit pas contenir d'identifiants, de query ou de fragment.")
+    allow_remote = os.environ.get("AIFACTORY_RAG_ALLOW_REMOTE_SERVICES", "false").lower() == "true"
+    hostname = parsed.hostname.lower()
+    is_loopback = hostname == "localhost"
+    try:
+        is_loopback = is_loopback or ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        pass
+    if not is_loopback and not allow_remote:
+        raise RagEngineError(
+            f"{name} doit cibler un service local (loopback). "
+            "Pour un service distant explicitement approuvé, activez AIFACTORY_RAG_ALLOW_REMOTE_SERVICES."
+        )
     return value.rstrip("/")
 
 
@@ -416,7 +429,7 @@ def build_parser() -> argparse.ArgumentParser:
     index.add_argument("--collection-name", required=True)
 
     search = subparsers.add_parser("search")
-    search.add_argument("--query", required=True)
+    search.add_argument("--query-stdin", action="store_true")
     search.add_argument("--project-id", required=True)
     search.add_argument("--index-ids", required=True)
     search.add_argument("--embedding-model", required=True)
@@ -428,6 +441,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     try:
+        if args.operation == "search" and args.query_stdin:
+            args.query = sys.stdin.read(MAX_QUERY_LENGTH + 1)
+            if len(args.query) > MAX_QUERY_LENGTH:
+                raise RagEngineError("La question dépasse 4 000 caractères.")
         result = index_dataset(args) if args.operation == "index" else search_dataset(args)
         print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
         return 0
