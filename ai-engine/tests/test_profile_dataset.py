@@ -46,8 +46,8 @@ class DatasetProfileTests(unittest.TestCase):
         self.assertNotIn("0612345678", serialized)
 
     def test_rejects_csv_with_blank_or_duplicate_headers(self):
-        blank_header = self.write("blank.csv", "name,,age\\nAlice,secret,32\\n")
-        duplicate_header = self.write("duplicate.csv", "name,name\\nAlice,Ally\\n")
+        blank_header = self.write("blank.csv", "\n".join(["name,,age", "Alice,secret,32"]))
+        duplicate_header = self.write("duplicate.csv", "\n".join(["name,name", "Alice,Ally"]))
         with self.assertRaisesRegex(DatasetProfileError, "colonne vide"):
             profile_dataset(blank_header)
         with self.assertRaisesRegex(DatasetProfileError, "dupliqués"):
