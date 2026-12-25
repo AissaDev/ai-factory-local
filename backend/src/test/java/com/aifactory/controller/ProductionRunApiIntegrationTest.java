@@ -138,6 +138,16 @@ class ProductionRunApiIntegrationTest {
                 .andExpect(jsonPath("$[0].versionNumber").value(2))
                 .andExpect(jsonPath("$[1].versionNumber").value(1));
 
+        mockMvc.perform(get(
+                        "/api/projects/{projectId}/datasets/{datasetId}/versions/{versionNumber}",
+                        projectId,
+                        datasetId,
+                        2
+                ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionNumber").value(2))
+                .andExpect(jsonPath("$.originalFileName").value("faq-v2.csv"));
+
         assertThat(datasetVersionRepository.count()).isEqualTo(2);
     }
 
@@ -154,6 +164,25 @@ class ProductionRunApiIntegrationTest {
         mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
                         .file(file)
                         .param("name", "Fichier interdit"))
+                .andExpect(status().isBadRequest());
+
+        assertThat(datasetRepository.count()).isZero();
+    }
+
+
+    @Test
+    void shouldRejectEmptyDatasetFile() throws Exception {
+        String projectId = createProject();
+        MockMultipartFile emptyFile = new MockMultipartFile(
+                "file",
+                "empty.csv",
+                "text/csv",
+                new byte[0]
+        );
+
+        mockMvc.perform(multipart("/api/projects/{projectId}/datasets", projectId)
+                        .file(emptyFile)
+                        .param("name", "Fichier vide"))
                 .andExpect(status().isBadRequest());
 
         assertThat(datasetRepository.count()).isZero();
