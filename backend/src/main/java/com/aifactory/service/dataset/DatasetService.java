@@ -13,6 +13,8 @@ import com.aifactory.repository.project.AIProjectRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -126,6 +128,17 @@ public class DatasetService {
                 versionId,
                 file
         );
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                        fileStorage.delete(storedFile.storageKey());
+                    }
+                }
+            });
+        }
 
         try {
             DatasetVersion version = DatasetVersion.create(
