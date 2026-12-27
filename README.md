@@ -1,6 +1,6 @@
 # AI Factory Local
 
-[![CI](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml/badge.svg?branch=feature%2Fai-factory-local-v1)](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml/badge.svg?branch=feature%2Fai-factory-local-v1)](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml) [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-orange.svg)](LICENSE)
 
 **AI Factory Local** est une plateforme local-first destinée à produire des modèles et assistants IA personnalisés à partir des datasets, documents et modèles existants de ses clients.
 
@@ -137,7 +137,7 @@ Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut 
 
 ## Licence
 
-Le code source original et la documentation de ce dépôt sont distribués sous **Apache License 2.0**. Consultez [LICENSE](LICENSE) et [NOTICE](NOTICE).
+Le code source original et la documentation de ce dépôt sont distribués sous **MIT + NO CLAUDE License (MITNC-1.0)**. Il s’agit d’une licence personnalisée « source-available », et non d’une licence Open Source approuvée par l’OSI. Consultez [LICENSE](LICENSE) et [NOTICE](NOTICE).
 
 Cette licence ne s'étend pas automatiquement aux dépendances tierces, images de conteneurs, services externes, poids de modèles, datasets, corpus documentaires ou contenus fournis par les utilisateurs. Ces éléments conservent leurs licences, conditions d'utilisation, droits et restrictions respectifs. Vérifiez la licence de chaque modèle et dataset avant téléchargement, entraînement, redistribution ou déploiement.
 
@@ -149,6 +149,6 @@ Consultez [SECURITY.md](SECURITY.md) pour le signalement privé des vulnérabili
 
 ## Project discovery
 
-AI Factory Local is an open-source, local-first AI development platform for preparing datasets, building retrieval-augmented generation (RAG) assistants and fine-tuning language models in a controlled environment. It combines a web interface, a Spring Boot backend and a Python AI engine, with optional remote teacher-model assistance governed by explicit data-transfer policies. The project is for developers and organizations exploring private AI, sovereign AI infrastructure, local LLM workflows, dataset profiling, model adaptation and on-premises AI applications.
+AI Factory Local is a source-available, local-first AI development platform for preparing datasets, building retrieval-augmented generation (RAG) assistants and fine-tuning language models in a controlled environment. It combines a web interface, a Spring Boot backend and a Python AI engine, with optional remote teacher-model assistance governed by explicit data-transfer policies. The project is for developers and organizations exploring private AI, sovereign AI infrastructure, local LLM workflows, dataset profiling, model adaptation and on-premises AI applications.
 
 <!-- search-discovery-summary -->
