@@ -1,6 +1,6 @@
 # AI Factory Local
 
-[![CI](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml/badge.svg?branch=feature%2Fai-factory-local-v1)](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml/badge.svg?branch=feature%2Fai-factory-local-v1)](https://github.com/AissaDev/ai-factory-local/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **AI Factory Local** est une plateforme local-first destinée à produire des modèles et assistants IA personnalisés à partir des datasets, documents et modèles existants de ses clients.
 
@@ -137,7 +137,7 @@ Les fichiers de datasets sont stockés sous `backend/data/datasets` par défaut 
 
 ## Licence
 
-Le code source original et la documentation de ce dépôt sont distribués sous **Apache License 2.0**. Consultez [LICENSE](LICENSE) et [NOTICE](NOTICE).
+Le code source original et la documentation de ce dépôt sont distribués sous **MIT License**. Consultez [LICENSE](LICENSE) et [NOTICE](NOTICE).
 
 Cette licence ne s'étend pas automatiquement aux dépendances tierces, images de conteneurs, services externes, poids de modèles, datasets, corpus documentaires ou contenus fournis par les utilisateurs. Ces éléments conservent leurs licences, conditions d'utilisation, droits et restrictions respectifs. Vérifiez la licence de chaque modèle et dataset avant téléchargement, entraînement, redistribution ou déploiement.
 
