@@ -2,8 +2,7 @@ AI Factory Local
 Copyright 2026 AissaDev
 
 This repository's original source code and documentation are licensed under
-the MIT + NO CLAUDE License (MITNC-1.0). See the LICENSE file.
-This is a custom source-available license, not an OSI-approved Open Source license.
+the Apache License, Version 2.0. See the LICENSE file.
 
 Third-party dependencies, external services, model weights, datasets, generated
 artifacts and user-provided content are not relicensed by this notice. They
